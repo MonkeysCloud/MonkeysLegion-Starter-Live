@@ -144,6 +144,8 @@ final readonly class BrowserSessionController
     {
         return Response::html($this->renderer->render('auth.browser-session', [
             'screen' => $screen, 'csrf' => $session->token(), 'error' => $error,
+            'passwordUpdated' => $screen === 'sign-in' && $error === ''
+                && $session->getFlash(BrowserPasswordResetController::PASSWORD_UPDATED) === true,
         ]), $status)->withHeader('Cache-Control', 'private, no-store');
     }
 

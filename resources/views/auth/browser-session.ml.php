@@ -27,6 +27,9 @@
         <a href="/sign-in">Start over</a>
     @else
         <h1>Sign in</h1>
+        @if($passwordUpdated)
+            <p role="status">Password updated. Sign in with your new password.</p>
+        @endif
         <form method="post" action="/sign-in">
             <input type="hidden" name="_csrf" value="{{ $csrf }}">
             <label for="email">Email</label>
@@ -35,6 +38,7 @@
             <input id="password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
             <button type="submit">Sign in</button>
         </form>
+        <a href="/forgot-password">Forgot password?</a>
     @endif
 </main>
 </body>

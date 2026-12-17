@@ -1,6 +1,6 @@
 {
     "name": "monkeyscloud/monkeyslegion-starter-live",
-    "description": "MonkeysLegion Live starter (private candidate)",
+    "description": "MonkeysLegion Live application starter",
     "type": "project",
     "license": "MIT",
     "keywords": [

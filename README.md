@@ -1,15 +1,28 @@
-# MonkeysLegion Live starter (private candidate)
+# MonkeysLegion Live Starter
 
-This project is a private review baseline, not a released starter. It carries the skeleton examples and the Phase 3 account-action integration. The latter requires the unpublished Auth candidate and its migration. Do not use this baseline with production data or interpret the sample login endpoint as a complete authentication flow.
+A PHP-first starter with the MonkeysLegion Live package installed. The included account screens use server-rendered templates and standard forms rather than Live components. They do not require a Node.js build. Built on [MonkeysLegion](https://github.com/MonkeysCloud/MonkeysLegion).
+
+## Quick start
+
+Requires PHP 8.4+, Composer 2, and a supported database for persistence. The project requires MonkeysLegion `^2.2` and installs dependencies from Packagist.
 
 ```sh
+git clone https://github.com/MonkeysCloud/MonkeysLegion-Starter-Live.git
+cd MonkeysLegion-Starter-Live
 cp .env.example .env
-composer install --no-scripts
-composer test
+composer install
 ```
 
-The browser preview adds server-rendered `/sign-in`, `/sign-in/two-factor`, `/account`, POST `/sign-out`, and password reset via `/forgot-password` and `/reset-password`. It requires the matching local Auth, framework and HTTP/Session candidates. Credentials stay on the server; the browser uses the session cookie and CSRF form token. TOTP works with a pre-enrolled account; TOTP enrollment and recovery and Live component UI are not included in this preview. `tests/Browser/session.cjs` is an opt-in Playwright Chromium smoke test for a disposable loopback instance (`ML_BROWSER_URL`) with fixture account `member@example.test` / `fixture-password` and no TOTP; run it with `node tests/Browser/session.cjs` after installing Playwright and Chromium.
+Set your database credentials in `.env` and prepare your application's schema using the [database guide](docs/guides/database.md). Browser sign-in requires an existing account in that database. Run `composer serve` to start the local server on port 8000. Never commit `.env`.
 
-`tests/Browser/recovery.cjs` checks TOTP and password reset using local HTTPS, Redis, a queue worker, and Mailpit. See the [recovery smoke setup](tests/Browser/README.md). Hosted staging verification remains open.
+## What’s included
 
-Use [the account-action setup guide](docs/guides/starter-account-actions.md) for database and delivery prerequisites. For release, verify the final package constraints in a clean Composer install and run protected staging security, browser, mail, and queue checks. Never commit local environment or Composer overrides.
+- Open `http://localhost:8000/sign-in`. The sign-in, two-factor, and account screens use session cookies and CSRF-protected forms. Sign-out is a POST to `/sign-out`.
+- TOTP sign-in works with a pre-enrolled account. This starter does not include a TOTP enrollment UI.
+- The [optional Playwright smoke tests](tests/Browser/README.md) use a disposable loopback installation.
+
+For email verification or password reset, see the [account-action setup guide](docs/guides/starter-account-actions.md). Test signed-out access, code delivery, and the deployment's security settings before enabling recovery in production.
+
+## Tests and documentation
+
+Run `composer test` with PDO SQLite enabled for SQLite tests. See the [framework guides](docs/index.md) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).

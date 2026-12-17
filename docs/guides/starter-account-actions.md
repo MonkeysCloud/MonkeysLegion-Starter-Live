@@ -2,7 +2,9 @@
 
 Use a compatible Auth candidate and apply its `migrations/account-actions.sql` alongside the users table. Configure a real database or Redis queue, a queue worker, and a private mail transport. The default null queue or mail driver does not deliver codes. Production needs shared Auth rate limiting and normal CSRF protection for browser clients; do not exempt cookie-authenticated routes. Test delivery with disposable accounts before enabling the feature.
 
-All endpoints are POST under `/api/v2/account-actions`:
+From `/sign-in`, choose **Forgot password?** to open `/forgot-password`. The form always shows the same acknowledgement for accepted requests, regardless of whether an account exists. Enter the emailed code and new password on `/reset-password`. Both forms submit to their own URL and require the active session's CSRF token. Successful reset returns to sign-in without signing the user in.
+
+The API endpoints are POST under `/api/v2/account-actions`:
 
 | Path | Body | Result |
 | --- | --- | --- |

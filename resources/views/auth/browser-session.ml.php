@@ -10,6 +10,9 @@
     @if($error !== '')
         <p role="alert">{{ $error }}</p>
     @endif
+    @if($notice !== '')
+        <p role="status">{{ $notice }}</p>
+    @endif
     @if($screen === 'account')
         <h1>Your account</h1>
         <form method="post" action="/sign-out">
@@ -25,6 +28,36 @@
             <button type="submit">Verify code</button>
         </form>
         <a href="/sign-in">Start over</a>
+    @elseif($screen === 'sign-up')
+        <h1>Create an account</h1>
+        <form method="post" action="/sign-up">
+            <input type="hidden" name="_csrf" value="{{ $csrf }}">
+            <label for="name">Name</label>
+            <input id="name" name="name" autocomplete="name" minlength="2" maxlength="100" required>
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            <label for="password-confirmation">Confirm password</label>
+            <input id="password-confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+            <button type="submit">Create account</button>
+        </form>
+        <a href="/sign-in">Already have an account?</a>
+    @elseif($screen === 'verify-email')
+        <h1>Verify your email</h1>
+        <form method="post" action="/verify-email">
+            <input type="hidden" name="_csrf" value="{{ $csrf }}">
+            <label for="token">Verification code</label>
+            <input id="token" name="token" autocomplete="one-time-code" minlength="64" maxlength="64" required>
+            <button type="submit">Verify email</button>
+        </form>
+        <form method="post" action="/verify-email/request">
+            <input type="hidden" name="_csrf" value="{{ $csrf }}">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+            <button type="submit">Send verification code</button>
+        </form>
+        <a href="/sign-in">Back to sign in</a>
     @else
         <h1>Sign in</h1>
         @if($passwordUpdated)
@@ -38,6 +71,8 @@
             <input id="password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
             <button type="submit">Sign in</button>
         </form>
+        <a href="/sign-up">Create an account</a>
+        <a href="/verify-email">Verify your email</a>
         <a href="/forgot-password">Forgot password?</a>
     @endif
 </main>

@@ -16,3 +16,7 @@ The API endpoints are POST under `/api/v2/account-actions`:
 Rate limits apply to requests and confirmations. The queue carries the address and purpose, never the token. The worker looks up the recipient, issues a code, and sends it directly through the configured transport. Do not log confirmation bodies or email contents. Schedule pruning of expired account-action records.
 
 Password reset increments the credential version and clears the stored `remember_token` digest in the same transaction. Ensure existing databases add the nullable `remember_token` column (64 characters) before enabling reset; the starter's entity mapping declares it for new schemas. A local SQLite guard test covers existing session and remember-me revocation. Other authentication guards and deployed starter kits still need verification. Check HTTP routing and CSRF with the real deployment configuration.
+
+## Browser sign-up
+
+`/sign-up` creates an account and requests a verification code through the real queue and mail transport. `/verify-email` accepts that one-time code and allows resends. These forms require session CSRF tokens and do not sign the user in automatically or enforce verification on application routes. Configure the queue, mail, account-action schema and the users schema first. For an existing database without a `name` column, add a nullable `users.name` column using your database's migration tooling.

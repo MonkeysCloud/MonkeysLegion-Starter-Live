@@ -8,3 +8,7 @@ Use a fresh, disposable loopback instance with the framework and its dependencie
 - With Playwright and Chromium installed, run `node tests/Browser/recovery.cjs`. Override `ML_BROWSER_URL` and `ML_MAILPIT_URL` for different loopback ports. `ML_PLAYWRIGHT_MODULE` and `ML_CHROMIUM_PATH` can point to an existing installation.
 
 The run checks Secure/HttpOnly/SameSite and host-only cookie settings, TOTP with CSRF, actual queue-to-SMTP delivery, single-use recovery, revocation of the previous session, and continued TOTP enforcement after reset. It does not validate a hosted certificate or deployment configuration. Never use these credentials, the fixture TOTP key, or the local SMTP settings on a real deployment.
+
+## Sign-up fixture
+
+Use the same disposable HTTPS, SQLite, Redis worker, and Mailpit stack, with a fresh inbox and a `users.name` column. Run `node tests/Browser/signup.cjs` with the same loopback settings. It creates its own account and checks CSRF, duplicate safety, resend, one-time verification, and sign-in.

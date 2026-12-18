@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Controller\Api\AccountActionController;
 use MonkeysLegion\Auth\DTO\AuthResult;
 use MonkeysLegion\Auth\Exception\AuthException;
+use MonkeysLegion\Auth\Exception\RateLimitExceededException;
+use MonkeysLegion\Auth\Exception\UserAlreadyExistsException;
 use MonkeysLegion\Auth\Guard\AuthManager;
 use MonkeysLegion\Auth\Guard\SessionGuard;
 use MonkeysLegion\Auth\Service\AuthService;
@@ -20,14 +23,21 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class BrowserSessionController
 {
     private const string CHALLENGE = 'starter.browser_2fa';
+    private const string EMAIL_NOTICE = 'If the account is eligible, a verification code will be sent.';
 
-    public function __construct(private AuthService $auth, private AuthManager $guards, private Renderer $renderer) {}
+    public function __construct(
+        private AuthService $auth,
+        private AuthManager $guards,
+        private Renderer $renderer,
+        private ?AccountActionController $actions = null,
+    ) {}
 
     #[Route('GET', '/sign-in', name: 'browser.sign-in')]
     public function form(ServerRequestInterface $request): Response
     {
         $session = $this->session($request);
-        return $session === null ? self::unavailable() : $this->view($session, 'sign-in');
+        return $session === null ? self::unavailable() : $this->view($session, 'sign-in',
+            notice: $session->pull('starter.email_verified') === true ? 'Email verified. You can now sign in.' : '');
     }
 
     #[Route('POST', '/sign-in', name: 'browser.sign-in.submit')]
@@ -113,6 +123,107 @@ final readonly class BrowserSessionController
         return self::redirect('/sign-in');
     }
 
+    #[Route('GET', '/sign-up', name: 'browser.sign-up')]
+    public function signUpForm(ServerRequestInterface $request): Response
+    {
+        $session = $this->session($request);
+        return $session === null ? self::unavailable() : $this->view($session, 'sign-up');
+    }
+
+    #[Route('POST', '/sign-up', name: 'browser.sign-up.submit')]
+    public function signUp(ServerRequestInterface $request): Response
+    {
+        $session = $this->session($request);
+        if ($session === null) {
+            return self::unavailable();
+        }
+        if (!$this->actions?->canDeliver()) {
+            return $this->view($session, 'sign-up', 'Sign-up is temporarily unavailable.', 503);
+        }
+
+        $body = (array) $request->getParsedBody();
+        $name = is_string($body['name'] ?? null) ? trim($body['name']) : '';
+        $email = is_string($body['email'] ?? null) ? strtolower(trim($body['email'])) : '';
+        $password = $body['password'] ?? null;
+        if (!mb_check_encoding($name, 'UTF-8') || mb_strlen($name) < 2 || mb_strlen($name) > 100
+            || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || !is_string($password) || !mb_check_encoding($password, 'UTF-8') || str_contains($password, "\0")
+            || mb_strlen($password) < 8 || strlen($password) > 72
+            || $password !== ($body['password_confirmation'] ?? null)) {
+            return $this->view($session, 'sign-up', 'Check your name, email, and matching passwords.', 422);
+        }
+
+        $ip = $request->getAttribute('client_ip', $request->getServerParams()['REMOTE_ADDR'] ?? null);
+        try {
+            $this->auth->register($email, $password, ['name' => $name],
+                is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null);
+        } catch (UserAlreadyExistsException) {
+            // Do not replace the account or send mail on a duplicate signup.
+            return $this->verificationRequested($session);
+        } catch (RateLimitExceededException) {
+            return $this->view($session, 'sign-up', 'Too many requests. Try again later.', 429);
+        } catch (\InvalidArgumentException) {
+            return $this->view($session, 'sign-up', 'Choose a password that meets the password policy.', 422);
+        }
+
+        // Use the same throttled delivery path as a standalone resend. Neither path signs the user in.
+        return $this->sendVerification($request, $session, $email);
+    }
+
+    #[Route('GET', '/verify-email', name: 'browser.verify-email')]
+    public function verificationForm(ServerRequestInterface $request): Response
+    {
+        $session = $this->session($request);
+        return $session === null ? self::unavailable() : $this->view($session, 'verify-email',
+            notice: $session->pull('starter.email_notice') === true ? self::EMAIL_NOTICE : '');
+    }
+
+    #[Route('POST', '/verify-email/request', name: 'browser.verify-email.request')]
+    public function requestVerification(ServerRequestInterface $request): Response
+    {
+        $session = $this->session($request);
+        if ($session === null) {
+            return self::unavailable();
+        }
+        $email = ((array) $request->getParsedBody())['email'] ?? null;
+        return $this->sendVerification($request, $session, $email);
+    }
+
+    #[Route('POST', '/verify-email', name: 'browser.verify-email.submit')]
+    public function confirmVerification(ServerRequestInterface $request): Response
+    {
+        $session = $this->session($request);
+        if ($session === null) {
+            return self::unavailable();
+        }
+        $status = $this->actions?->confirmEmail($request)->getStatusCode();
+        if ($status === 200) {
+            $session->set('starter.email_verified', true);
+            return self::redirect('/sign-in');
+        }
+        return match ($status) {
+            422 => $this->view($session, 'verify-email', 'Invalid or expired code.', 422),
+            429 => $this->view($session, 'verify-email', 'Too many requests. Try again later.', 429),
+            default => $this->view($session, 'verify-email', 'Email verification is temporarily unavailable.', 503),
+        };
+    }
+
+    private function sendVerification(ServerRequestInterface $request, SessionInterface $session, mixed $email): Response
+    {
+        $status = $this->actions?->requestEmail($request->withParsedBody(['email' => $email]))->getStatusCode();
+        return match ($status) {
+            202 => $this->verificationRequested($session),
+            429 => $this->view($session, 'verify-email', 'Too many requests. Try again later.', 429),
+            default => $this->view($session, 'verify-email', 'Email delivery is temporarily unavailable.', 503),
+        };
+    }
+
+    private function verificationRequested(SessionInterface $session): Response
+    {
+        $session->set('starter.email_notice', true);
+        return self::redirect('/verify-email');
+    }
+
     private function complete(SessionInterface $session, AuthResult $result): Response
     {
         if (!$result->success || $result->user === null) {
@@ -140,10 +251,10 @@ final readonly class BrowserSessionController
         return $guard;
     }
 
-    private function view(SessionInterface $session, string $screen, string $error = '', int $status = 200): Response
+    private function view(SessionInterface $session, string $screen, string $error = '', int $status = 200, string $notice = ''): Response
     {
         return Response::html($this->renderer->render('auth.browser-session', [
-            'screen' => $screen, 'csrf' => $session->token(), 'error' => $error,
+            'screen' => $screen, 'csrf' => $session->token(), 'error' => $error, 'notice' => $notice,
             'passwordUpdated' => $screen === 'sign-in' && $error === ''
                 && $session->getFlash(BrowserPasswordResetController::PASSWORD_UPDATED) === true,
         ]), $status)->withHeader('Cache-Control', 'private, no-store');

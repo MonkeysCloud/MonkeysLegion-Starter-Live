@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Controller\Api\AccountActionController;
+use App\Entity\User;
 use MonkeysLegion\Auth\DTO\AuthResult;
 use MonkeysLegion\Auth\Exception\AuthException;
 use MonkeysLegion\Auth\Exception\RateLimitExceededException;
@@ -108,7 +109,10 @@ final readonly class BrowserSessionController
         }
         // This starter does not issue or accept remember-me browser credentials.
         $user = $this->guard()->authenticate($request->withCookieParams([]));
-        return $user === null ? self::redirect('/sign-in') : $this->view($session, 'account');
+        if (!$user instanceof User) {
+            return self::redirect('/sign-in');
+        }
+        return !$user->isVerified ? self::redirect('/verify-email') : $this->view($session, 'account');
     }
 
     #[Route('POST', '/sign-out', name: 'browser.sign-out')]
@@ -230,6 +234,10 @@ final readonly class BrowserSessionController
     {
         if (!$result->success || $result->user === null) {
             return $this->view($session, 'sign-in', 'Sign-in was not accepted.', 401);
+        }
+        if (!$result->user instanceof User || !$result->user->isVerified) {
+            $session->forget(self::CHALLENGE);
+            return self::redirect('/verify-email');
         }
         $this->guard()->login($result->user);
         $session->forget(self::CHALLENGE);

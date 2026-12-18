@@ -77,6 +77,10 @@ final readonly class BrowserTotpController
             $session->forget(self::SETUP);
             return self::privateResponse(Response::redirect('/sign-in', 303));
         }
+        if (!$user->isVerified) {
+            $session->forget(self::SETUP);
+            return self::privateResponse(Response::redirect('/verify-email', 303));
+        }
         $screen = $user->hasTwoFactorEnabled() ? 'enabled' : 'disabled';
         if ($operation === 'form') {
             return $this->view($session, $screen);

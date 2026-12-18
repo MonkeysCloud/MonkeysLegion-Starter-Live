@@ -57,12 +57,12 @@ final class BrowserTotpTest extends TestCase
         try {
             $db = new PDO('sqlite::memory:');
             $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT, '
-                . 'token_version INTEGER, two_factor_secret TEXT, remember_token TEXT)');
+                . 'token_version INTEGER, two_factor_secret TEXT, remember_token TEXT, email_verified_at TEXT)');
             $root = dirname(__DIR__, 2);
             $db->exec((string) file_get_contents($root . '/database/migrations/totp-enrollment.sql'));
             $credentials = ['email' => 'member@example.test', 'password' => 'fixture-password'];
-            $db->prepare('INSERT INTO users VALUES (1, ?, ?, 1, NULL, ?)')->execute([
-                $credentials['email'], password_hash($credentials['password'], PASSWORD_BCRYPT, ['cost' => 4]), str_repeat('a', 64),
+            $db->prepare('INSERT INTO users VALUES (1, ?, ?, 1, NULL, ?, ?)')->execute([
+                $credentials['email'], password_hash($credentials['password'], PASSWORD_BCRYPT, ['cost' => 4]), str_repeat('a', 64), '2026-01-01 00:00:00',
             ]);
             $connection = $this->createStub(ConnectionInterface::class);
             $connection->method('pdo')->willReturn($db);

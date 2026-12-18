@@ -19,7 +19,7 @@ Password reset increments the credential version and clears the stored `remember
 
 ## Browser sign-up
 
-`/sign-up` creates an account and requests a verification code through the real queue and mail transport. `/verify-email` accepts that one-time code and allows resends. These forms require session CSRF tokens and do not sign the user in automatically or enforce verification on application routes. Configure the queue, mail, account-action schema and the users schema first. For an existing database without a `name` column, add a nullable `users.name` column using your database's migration tooling.
+`/sign-up` creates an account and requests a verification code through the real queue and mail transport. `/verify-email` accepts that one-time code and allows resends. These forms require session CSRF tokens and do not sign the user in automatically. Configure the queue, mail, account-action schema and the users schema first. For an existing database without a `name` column, add a nullable `users.name` column using your database's migration tooling.
 
 ## Browser authenticator and recovery codes
 
@@ -28,3 +28,7 @@ Apply `database/migrations/totp-enrollment.sql` alongside the users schema. Exis
 From **Your account**, open **Authenticator settings**. Setup requires your current password and confirmation from the authenticator within ten minutes. Copy the setup key into your app; do not send the key or provisioning URI to an external QR service. After confirmation, save the eight one-time recovery codes. They are displayed only in the success response and can be entered on the sign-in verification screen instead of an authenticator code. Replacing codes or disabling the authenticator requires the password and a fresh six-digit authenticator code, not a recovery code. Wait for your authenticator to show a new code if you just used one.
 
 Enabling, replacing codes, and disabling all revoke existing sessions and versioned credentials, including the current browser session. Password reset does not disable TOTP or reset the recovery-code set. Do not log form bodies, setup responses, or recovery codes. Schedule deletion of expired `auth_totp_enrollments` rows (`expires_at` is a Unix timestamp); the expired rows are never accepted. The sample Live JSON sign-in endpoint is not a token-issuing auth pipeline and is unchanged.
+
+### Browser verification policy
+
+Browser sign-in only starts a session after successful credentials (including TOTP where configured) and a verified email address. Account and authenticator pages also check current verification status. Existing users with a null `email_verified_at` must verify their address before they can sign in again. Resend and password recovery remain available to signed-out users. This policy does not change the API starter or automatically protect additional application routes.

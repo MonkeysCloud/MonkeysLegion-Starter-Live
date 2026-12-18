@@ -41,11 +41,10 @@ final class BrowserPasswordResetTest extends TestCase
 
         $db = new PDO('sqlite::memory:');
         $db->exec('CREATE TABLE auth_account_actions (digest TEXT PRIMARY KEY, purpose TEXT, subject TEXT, expires_at INT)');
-        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, password_hash TEXT, remember_token TEXT, updated_at TEXT)');
+        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, password_hash TEXT, two_factor_secret TEXT, remember_token TEXT, updated_at TEXT)');
         $db->exec("INSERT INTO users (id, email, token_version, password_hash) VALUES (1, 'member@example.test', 1, 'original-hash')");
         $connection = $this->createStub(ConnectionInterface::class);
         $connection->method('pdo')->willReturn($db);
-        $accounts = new StarterAccountService($connection, new PasswordHasher(algorithm: PASSWORD_BCRYPT, bcryptCost: 4));
         $jobs = [];
         $queue = $this->createMock(QueueDispatcherInterface::class);
         $queue->expects(self::exactly(2))->method('dispatch')->willReturnCallback(static function (SendAccountActionJob $job) use (&$jobs): void {
@@ -53,7 +52,12 @@ final class BrowserPasswordResetTest extends TestCase
         });
         $limiter = $this->createStub(RateLimiterInterface::class);
         $limiter->method('attempt')->willReturn(true);
-        $config = new Config(['queue' => ['default' => 'database'], 'mail' => ['driver' => 'smtp', 'from' => ['address' => 'help@example.test']]]);
+        $config = new Config([
+            'app' => ['url' => 'https://example.test', 'key' => 'base64:' . base64_encode(random_bytes(32))],
+            'queue' => ['default' => 'database'],
+            'mail' => ['driver' => 'smtp', 'from' => ['address' => 'help@example.test']],
+        ]);
+        $accounts = new StarterAccountService($connection, new PasswordHasher(algorithm: PASSWORD_BCRYPT, bcryptCost: 4), $config);
         $actions = new AccountActionController($accounts, $queue, $limiter, $config);
 
         $dir = sys_get_temp_dir() . '/ml-live-password-reset-' . bin2hex(random_bytes(8));
@@ -66,47 +70,52 @@ final class BrowserPasswordResetTest extends TestCase
             $renderer = new Renderer($parser, new Compiler($parser), new Loader(dirname(__DIR__, 2) . '/resources/views', $dir), false, $dir);
             $controller = new BrowserPasswordResetController($actions, $renderer);
             $middleware = new SessionCsrfMiddleware(sessionToken: static fn (): string => $session->token(), origin: 'https://example.test');
-            $request = new ServerRequest()->withAttribute('session', $session);
+            $request = new ServerRequest()->withAttribute('session', $session)->withHeader('Host', 'untrusted.example.test');
             $forgotForm = $controller->forgotForm($request);
             self::assertSame('private, no-store', $forgotForm->getHeaderLine('Cache-Control'));
             $forgotHtml = (string) $forgotForm->getBody();
             self::assertStringContainsString('action="/forgot-password"', $forgotHtml);
             self::assertStringContainsString('name="_csrf" value="' . $csrf . '"', $forgotHtml);
-            self::assertStringContainsString('Send reset code', $forgotHtml);
+            self::assertStringContainsString('Send reset link', $forgotHtml);
 
             $post = $request->withMethod('POST')->withHeader('Origin', 'https://example.test');
-            $send = self::handler($controller->sendCode(...));
+            $send = self::handler($controller->sendLink(...));
             self::assertSame(419, $middleware->process($post->withParsedBody(['email' => 'member@example.test']), $send)->getStatusCode());
             $notices = [];
             foreach (['member@example.test', 'unknown@example.test'] as $email) {
                 $response = $middleware->process($post->withParsedBody(['email' => $email, '_csrf' => $csrf]), $send);
                 self::assertSame(303, $response->getStatusCode());
-                self::assertSame('/reset-password', $response->getHeaderLine('Location'));
-                $notices[] = (string) $controller->resetForm($request)->getBody();
+                self::assertSame('/forgot-password', $response->getHeaderLine('Location'));
+                $notices[] = (string) $controller->forgotForm($request)->getBody();
             }
             self::assertSame($notices[0], $notices[1]);
-            self::assertStringContainsString('If the account is eligible, a code will be sent.', $notices[0]);
-            self::assertStringContainsString('action="/reset-password"', $notices[0]);
-            self::assertStringContainsString('name="_csrf" value="' . $csrf . '"', $notices[0]);
-            self::assertStringContainsString('Reset code', $notices[0]);
-            self::assertStringContainsString('New password', $notices[0]);
+            self::assertStringContainsString('If the account is eligible, a reset link will be sent.', $notices[0]);
+            $resetHtml = (string) $controller->resetForm($request->withAttribute('csp_nonce', 'fixture-nonce'))->getBody();
+            self::assertStringContainsString('method="post" action="/reset-password" hidden', $resetHtml);
+            self::assertStringContainsString('name="_csrf" value="' . $csrf . '"', $resetHtml);
+            self::assertStringContainsString('name="token" value=""', $resetHtml);
+            self::assertStringContainsString('nonce="fixture-nonce" src="/assets/js/password-reset.js"', $resetHtml);
             self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
 
             $token = null;
             $mail = $this->createMock(TransportInterface::class);
             $mail->expects(self::once())->method('send')->willReturnCallback(static function (Message $message) use (&$token): void {
                 self::assertSame('member@example.test', $message->getTo());
-                self::assertSame(1, preg_match('/\b[a-f0-9]{64}\b/', $message->getContent(), $match));
-                $token = $match[0];
+                self::assertSame(1, preg_match('~href="https://example\.test/reset-password#token=(v1\.[0-9]+\.[a-f0-9]{64}\.[a-f0-9]{64})"~', $message->getContent(), $match));
+                $token = $match[1];
             });
             foreach ($jobs as $job) {
                 $job->deliver($accounts, $mail, $config);
             }
             self::assertIsString($token);
+            self::assertStringNotContainsString($token, $resetHtml);
+            self::assertSame(1, (int) $db->query('SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
             $reset = self::handler($controller->resetPassword(...));
             $password = 'New-fixture-password!';
             $body = ['token' => $token, 'password' => $password];
             self::assertSame(419, $middleware->process($post->withParsedBody($body), $reset)->getStatusCode());
+            $wrongOrigin = $post->withHeader('Origin', 'https://untrusted.example.test');
+            self::assertSame(419, $middleware->process($wrongOrigin->withParsedBody($body + ['_csrf' => $csrf]), $reset)->getStatusCode());
             self::assertSame('original-hash', $db->query('SELECT password_hash FROM users')->fetchColumn());
 
             $response = $middleware->process($post->withParsedBody($body + ['_csrf' => $csrf]), $reset);

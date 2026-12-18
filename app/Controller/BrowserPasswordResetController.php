@@ -13,7 +13,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 final readonly class BrowserPasswordResetController
 {
-    private const string CODE_REQUESTED = 'starter.browser_password_reset_requested';
+    private const string LINK_REQUESTED = 'starter.browser_password_reset_requested';
     public const string PASSWORD_UPDATED = 'starter.browser_password_updated';
 
     public function __construct(
@@ -28,7 +28,7 @@ final readonly class BrowserPasswordResetController
     }
 
     #[Route('POST', '/forgot-password', name: 'browser.forgot-password.submit')]
-    public function sendCode(ServerRequestInterface $request): Response
+    public function sendLink(ServerRequestInterface $request): Response
     {
         $session = $this->session($request);
         if ($session === null) {
@@ -42,14 +42,14 @@ final readonly class BrowserPasswordResetController
             return $this->failure($session, reset: false, status: $status);
         }
 
-        $session->flash(self::CODE_REQUESTED, true);
-        return self::redirect('/reset-password');
+        $session->flash(self::LINK_REQUESTED, true);
+        return self::redirect('/forgot-password');
     }
 
     #[Route('GET', '/reset-password', name: 'browser.reset-password')]
     public function resetForm(ServerRequestInterface $request): Response
     {
-        return $this->view($this->session($request), reset: true);
+        return $this->view($this->session($request), reset: true, nonce: $request->getAttribute('csp_nonce', ''));
     }
 
     #[Route('POST', '/reset-password', name: 'browser.reset-password.submit')]
@@ -73,7 +73,7 @@ final readonly class BrowserPasswordResetController
     private function failure(SessionInterface $session, bool $reset, int $status): Response
     {
         return match ($status) {
-            422 => $this->view($session, $reset, 'Invalid or expired code, or invalid password.', 422),
+            422 => $this->view($session, $reset, 'Invalid or expired link, or invalid password. Reopen the email link to try again.', 422),
             429 => $this->view($session, $reset, 'Too many requests. Try again later.', 429),
             default => $this->view($session, $reset, 'Password reset is temporarily unavailable.', 503),
         };
@@ -85,7 +85,7 @@ final readonly class BrowserPasswordResetController
         return $session instanceof SessionInterface && $session->isStarted ? $session : null;
     }
 
-    private function view(?SessionInterface $session, bool $reset, string $error = '', int $status = 200): Response
+    private function view(?SessionInterface $session, bool $reset, string $error = '', int $status = 200, mixed $nonce = ''): Response
     {
         if ($session === null) {
             return self::unavailable();
@@ -95,7 +95,8 @@ final readonly class BrowserPasswordResetController
             'reset' => $reset,
             'csrf' => $session->token(),
             'error' => $error,
-            'codeRequested' => $reset && $error === '' && $session->getFlash(self::CODE_REQUESTED) === true,
+            'linkRequested' => !$reset && $error === '' && $session->getFlash(self::LINK_REQUESTED) === true,
+            'nonce' => is_string($nonce) ? $nonce : '',
         ]), $status)->withHeader('Cache-Control', 'private, no-store');
     }
 

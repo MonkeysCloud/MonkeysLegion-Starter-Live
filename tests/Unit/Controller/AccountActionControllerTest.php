@@ -28,11 +28,10 @@ final class AccountActionControllerTest extends TestCase
         }
         $db = new PDO('sqlite::memory:');
         $db->exec('CREATE TABLE auth_account_actions (digest TEXT PRIMARY KEY, purpose TEXT, subject TEXT, expires_at INT)');
-        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, updated_at TEXT)');
+        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, password_hash TEXT, two_factor_secret TEXT, updated_at TEXT)');
         $db->exec("INSERT INTO users (id, email, token_version) VALUES (1, 'member@example.test', 1)");
         $connection = $this->createStub(ConnectionInterface::class);
         $connection->method('pdo')->willReturn($db);
-        $accounts = new StarterAccountService($connection, new PasswordHasher(algorithm: PASSWORD_BCRYPT, bcryptCost: 4));
         $jobs = [];
         $queue = $this->createMock(QueueDispatcherInterface::class);
         $queue->expects(self::exactly(2))->method('dispatch')->willReturnCallback(static function (SendAccountActionJob $job) use (&$jobs): void {
@@ -41,6 +40,7 @@ final class AccountActionControllerTest extends TestCase
         $limiter = $this->createMock(RateLimiterInterface::class);
         $limiter->expects(self::exactly(7))->method('attempt')->willReturnOnConsecutiveCalls(true, true, true, true, true, true, false);
         $config = new Config(['queue' => ['default' => 'database'], 'mail' => ['driver' => 'smtp', 'from' => ['address' => 'help@example.test']]]);
+        $accounts = new StarterAccountService($connection, new PasswordHasher(algorithm: PASSWORD_BCRYPT, bcryptCost: 4), $config);
         $controller = new AccountActionController($accounts, $queue, $limiter, $config);
         $request = new ServerRequest();
         $known = $controller->requestEmail($request->withParsedBody(['email' => 'member@example.test']));

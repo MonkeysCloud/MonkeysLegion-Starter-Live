@@ -15,12 +15,14 @@
     @endif
     @if($screen === 'account')
         <h1>Your account</h1>
+        <a href="/account/two-factor">Authenticator settings</a>
         <form method="post" action="/sign-out">
             <input type="hidden" name="_csrf" value="{{ $csrf }}">
             <button type="submit">Sign out</button>
         </form>
     @elseif($screen === 'two-factor')
         <h1>Authenticator verification</h1>
+        <p>You can enter a saved recovery code instead of an authenticator code.</p>
         <form method="post" action="/sign-in/two-factor">
             <input type="hidden" name="_csrf" value="{{ $csrf }}">
             <label for="code">Authenticator code</label>

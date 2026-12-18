@@ -22,7 +22,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 final readonly class BrowserSessionController
 {
-    private const string CHALLENGE = 'starter.browser_2fa';
+    public const string CHALLENGE = 'starter.browser_2fa';
     private const string EMAIL_NOTICE = 'If the account is eligible, a verification code will be sent.';
 
     public function __construct(
@@ -52,8 +52,9 @@ final readonly class BrowserSessionController
         $email = is_array($body) ? ($body['email'] ?? null) : null;
         $password = is_array($body) ? ($body['password'] ?? null) : null;
         $session->forget(self::CHALLENGE);
+        $session->forget(BrowserTotpController::SETUP);
         if (!is_string($email) || strlen($email) > 254 || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)
-            || !is_string($password) || $password === '' || strlen($password) > 72) {
+            || !is_string($password) || $password === '' || strlen($password) > 72 || str_contains($password, "\0")) {
             return $this->view($session, 'sign-in', 'Invalid credentials.', 422);
         }
         $ip = $request->getAttribute('client_ip', $request->getServerParams()['REMOTE_ADDR'] ?? null);
@@ -88,11 +89,11 @@ final readonly class BrowserSessionController
         }
         $body = $request->getParsedBody();
         $code = is_array($body) ? ($body['code'] ?? null) : null;
-        if (!is_string($code) || strlen($code) > 128 || trim($code) === '') {
-            return $this->view($session, 'two-factor', 'Enter an authenticator code.', 422);
+        if (!is_string($code) || strlen($code) > 128 || preg_match('/\A(?:[0-9]{6}|[a-f0-9]{32})\z/i', trim($code)) !== 1) {
+            return $this->view($session, 'two-factor', 'Enter an authenticator or recovery code.', 422);
         }
         try {
-            return $this->complete($session, $this->auth->verify2FA($challenge, $code));
+            return $this->complete($session, $this->auth->verify2FA($challenge, trim($code)));
         } catch (AuthException) {
             return $this->view($session, 'two-factor', 'The code was not accepted. Restart sign-in if it expired.', 401);
         }
@@ -119,6 +120,7 @@ final readonly class BrowserSessionController
         }
         $this->guard()->logout();
         $session->forget(self::CHALLENGE);
+        $session->forget(BrowserTotpController::SETUP);
         $session->regenerateToken();
         return self::redirect('/sign-in');
     }
@@ -231,6 +233,7 @@ final readonly class BrowserSessionController
         }
         $this->guard()->login($result->user);
         $session->forget(self::CHALLENGE);
+        $session->forget(BrowserTotpController::SETUP);
         $session->regenerateToken();
         return self::redirect('/account');
     }

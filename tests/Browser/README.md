@@ -12,3 +12,7 @@ The run checks Secure/HttpOnly/SameSite and host-only cookie settings, TOTP with
 ## Sign-up fixture
 
 Use the same disposable HTTPS, SQLite, Redis worker, and Mailpit stack, with a fresh inbox and a `users.name` column. Run `node tests/Browser/signup.cjs` with the same loopback settings. It creates its own account and checks CSRF, duplicate safety, resend, one-time verification, and sign-in.
+
+## Authenticator setup and recovery fixture
+
+Apply `database/migrations/totp-enrollment.sql` and seed the same member with no TOTP secret and no prior recovery codes. Use shared Redis for auth state even on a disposable development server, since the script checks replay protection across requests. Mailpit and a queue worker are not required. Run `node tests/Browser/totp.cjs` against the loopback server. The script changes authenticator settings; reset the account and clear the isolated fixture's Redis state before rerunning.

@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Entity\User;
+use App\Service\BrowserIdentity;
 use App\Service\TotpEnrollment;
 use MonkeysLegion\Auth\Contract\ChallengeReplayStoreInterface;
 use MonkeysLegion\Auth\Contract\RateLimiterInterface;
 use MonkeysLegion\Auth\Contract\TotpReplayStoreInterface;
-use MonkeysLegion\Auth\Guard\AuthManager;
-use MonkeysLegion\Auth\Guard\SessionGuard;
 use MonkeysLegion\Http\Message\Response;
 use MonkeysLegion\Router\Attributes\Route;
 use MonkeysLegion\Session\Contracts\SessionInterface;
@@ -22,7 +20,7 @@ final readonly class BrowserTotpController
     public const string SETUP = 'starter.browser_totp_setup';
 
     public function __construct(
-        private AuthManager $guards,
+        private BrowserIdentity $identity,
         private TotpEnrollment $enrollment,
         private RateLimiterInterface $limiter,
         private ChallengeReplayStoreInterface $replay,
@@ -63,17 +61,14 @@ final readonly class BrowserTotpController
     private function handle(ServerRequestInterface $request, string $operation): Response
     {
         $session = $request->getAttribute('session');
-        $guard = $this->guards->has('session') ? $this->guards->guard('session') : null;
         if (
-            !$session instanceof SessionInterface || !$session->isStarted || !$guard instanceof SessionGuard
+            !$session instanceof SessionInterface || !$session->isStarted
             || !$this->replay instanceof TotpReplayStoreInterface
         ) {
             return self::privateResponse(Response::html('Authenticator settings are temporarily unavailable.', 503));
         }
-        // Require the actual, current browser session, not a cached guard user or remember-me cookie.
-        $guard->reset();
-        $user = $guard->authenticate($request->withCookieParams([]));
-        if (!$user instanceof User) {
+        $user = $this->identity->authenticate($request, $session);
+        if ($user === null) {
             $session->forget(self::SETUP);
             return self::privateResponse(Response::redirect('/sign-in', 303));
         }
@@ -136,11 +131,7 @@ final readonly class BrowserTotpController
 
         // All sessions have been revoked by the version bump. Do not upgrade this session
         // or store recovery codes in it; deliver the codes in this response only.
-        $guard->reset(); // The transaction already cleared the persistent remember token.
-        $guard->logout();
-        $session->forget(self::SETUP);
-        $session->forget(BrowserSessionController::CHALLENGE);
-        $session->regenerateToken();
+        $this->identity->clear($session);
         return $this->view($session, $codes === [] ? 'removed' : 'recovery', codes: $codes);
     }
 

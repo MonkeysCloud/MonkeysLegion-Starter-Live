@@ -16,6 +16,8 @@
     @if($screen === 'account')
         <h1>Your account</h1>
         <a href="/account/two-factor">Authenticator settings</a>
+        <a href="/account/sessions">Active browser sessions</a>
+        <a href="/account/delete">Delete account</a>
         <form method="post" action="/sign-out">
             <input type="hidden" name="_csrf" value="{{ $csrf }}">
             <button type="submit">Sign out</button>
@@ -62,6 +64,9 @@
         <a href="/sign-in">Back to sign in</a>
     @else
         <h1>Sign in</h1>
+        @if($accountDeleted)
+            <p role="status">Your account was permanently deleted.</p>
+        @endif
         @if($passwordUpdated)
             <p role="status">Password updated. Sign in with your new password.</p>
         @endif

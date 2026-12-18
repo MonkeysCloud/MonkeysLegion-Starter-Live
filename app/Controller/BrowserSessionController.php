@@ -6,12 +6,11 @@ namespace App\Controller;
 
 use App\Controller\Api\AccountActionController;
 use App\Entity\User;
+use App\Service\BrowserIdentity;
 use MonkeysLegion\Auth\DTO\AuthResult;
 use MonkeysLegion\Auth\Exception\AuthException;
 use MonkeysLegion\Auth\Exception\RateLimitExceededException;
 use MonkeysLegion\Auth\Exception\UserAlreadyExistsException;
-use MonkeysLegion\Auth\Guard\AuthManager;
-use MonkeysLegion\Auth\Guard\SessionGuard;
 use MonkeysLegion\Auth\Service\AuthService;
 use MonkeysLegion\Auth\Service\JwtService;
 use MonkeysLegion\Http\Message\Response;
@@ -28,7 +27,7 @@ final readonly class BrowserSessionController
 
     public function __construct(
         private AuthService $auth,
-        private AuthManager $guards,
+        private BrowserIdentity $identity,
         private Renderer $renderer,
         private ?AccountActionController $actions = null,
     ) {}
@@ -69,7 +68,7 @@ final readonly class BrowserSessionController
             $session->set(self::CHALLENGE, $result->challengeToken);
             return self::redirect('/sign-in/two-factor');
         }
-        return $this->complete($session, $result);
+        return $this->complete($request, $session, $result);
     }
 
     #[Route('GET', '/sign-in/two-factor', name: 'browser.two-factor')]
@@ -94,7 +93,7 @@ final readonly class BrowserSessionController
             return $this->view($session, 'two-factor', 'Enter an authenticator or recovery code.', 422);
         }
         try {
-            return $this->complete($session, $this->auth->verify2FA($challenge, trim($code)));
+            return $this->complete($request, $session, $this->auth->verify2FA($challenge, trim($code)));
         } catch (AuthException) {
             return $this->view($session, 'two-factor', 'The code was not accepted. Restart sign-in if it expired.', 401);
         }
@@ -107,8 +106,7 @@ final readonly class BrowserSessionController
         if ($session === null) {
             return self::unavailable();
         }
-        // This starter does not issue or accept remember-me browser credentials.
-        $user = $this->guard()->authenticate($request->withCookieParams([]));
+        $user = $this->identity->authenticate($request, $session);
         if (!$user instanceof User) {
             return self::redirect('/sign-in');
         }
@@ -122,10 +120,7 @@ final readonly class BrowserSessionController
         if ($session === null) {
             return self::unavailable();
         }
-        $this->guard()->logout();
-        $session->forget(self::CHALLENGE);
-        $session->forget(BrowserTotpController::SETUP);
-        $session->regenerateToken();
+        $this->identity->logout($session);
         return self::redirect('/sign-in');
     }
 
@@ -230,7 +225,7 @@ final readonly class BrowserSessionController
         return self::redirect('/verify-email');
     }
 
-    private function complete(SessionInterface $session, AuthResult $result): Response
+    private function complete(ServerRequestInterface $request, SessionInterface $session, AuthResult $result): Response
     {
         if (!$result->success || $result->user === null) {
             return $this->view($session, 'sign-in', 'Sign-in was not accepted.', 401);
@@ -239,7 +234,9 @@ final readonly class BrowserSessionController
             $session->forget(self::CHALLENGE);
             return self::redirect('/verify-email');
         }
-        $this->guard()->login($result->user);
+        if (!$this->identity->login($request, $session, $result->user)) {
+            return $this->view($session, 'sign-in', 'Sign-in was not accepted.', 401);
+        }
         $session->forget(self::CHALLENGE);
         $session->forget(BrowserTotpController::SETUP);
         $session->regenerateToken();
@@ -253,19 +250,11 @@ final readonly class BrowserSessionController
             ? $session : null;
     }
 
-    private function guard(): SessionGuard
-    {
-        $guard = $this->guards->guard('session');
-        if (!$guard instanceof SessionGuard) {
-            throw new \LogicException('Browser authentication requires the session guard.');
-        }
-        return $guard;
-    }
-
     private function view(SessionInterface $session, string $screen, string $error = '', int $status = 200, string $notice = ''): Response
     {
         return Response::html($this->renderer->render('auth.browser-session', [
             'screen' => $screen, 'csrf' => $session->token(), 'error' => $error, 'notice' => $notice,
+            'accountDeleted' => $screen === 'sign-in' && $session->getFlash('starter.account_deleted') === true,
             'passwordUpdated' => $screen === 'sign-in' && $error === ''
                 && $session->getFlash(BrowserPasswordResetController::PASSWORD_UPDATED) === true,
         ]), $status)->withHeader('Cache-Control', 'private, no-store');

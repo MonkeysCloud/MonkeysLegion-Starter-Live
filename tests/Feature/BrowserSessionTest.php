@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use App\Controller\BrowserSessionController;
 use App\Entity\User;
+use App\Service\BrowserIdentity;
+use App\Service\BrowserSessions;
 use Laminas\Diactoros\ServerRequest;
 use MonkeysLegion\Auth\Contract\UserProviderInterface;
 use MonkeysLegion\Auth\Guard\AuthManager;
@@ -13,7 +15,10 @@ use MonkeysLegion\Auth\Guard\SessionGuard;
 use MonkeysLegion\Auth\Service\AuthService;
 use MonkeysLegion\Auth\Service\JwtService;
 use MonkeysLegion\Auth\Service\PasswordHasher;
+use MonkeysLegion\Database\Contracts\ConnectionInterface;
 use MonkeysLegion\Http\Middleware\SessionCsrfMiddleware;
+use MonkeysLegion\Mlc\Config;
+use PDO;
 use MonkeysLegion\Session\Drivers\FileDriver;
 use MonkeysLegion\Session\SessionManager;
 use MonkeysLegion\Template\Compiler;
@@ -50,7 +55,16 @@ final class BrowserSessionTest extends TestCase
             $parser = new Parser();
             $views = new Renderer($parser, new Compiler($parser), new Loader(dirname(__DIR__, 2) . '/resources/views', $dir), false, $dir);
             $auth = new AuthService($users, new PasswordHasher(algorithm: PASSWORD_BCRYPT, bcryptCost: 4), new JwtService(bin2hex(random_bytes(32))));
-            $controller = new BrowserSessionController($auth, new AuthManager('session')->register('session', $guard), $views);
+            $db = new PDO('sqlite::memory:');
+            $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT, '
+                . 'token_version INTEGER, two_factor_secret TEXT, email_verified_at TEXT)');
+            $db->exec((string) file_get_contents(dirname(__DIR__, 2) . '/database/migrations/browser-sessions.sql'));
+            $db->exec("INSERT INTO users (id, token_version, email_verified_at) VALUES (1, 1, '2026-01-01')");
+            $connection = $this->createStub(ConnectionInterface::class);
+            $connection->method('pdo')->willReturn($db);
+            $sessions = new BrowserSessions($connection, new Config([]));
+            $identity = new BrowserIdentity(new AuthManager('session')->register('session', $guard), $sessions);
+            $controller = new BrowserSessionController($auth, $identity, $views);
             $request = new ServerRequest()->withAttribute('session', $session);
             self::assertSame('/sign-in', $controller->account($request)->getHeaderLine('Location'));
             self::assertStringContainsString('name="_csrf"', (string) $controller->form($request)->getBody());
@@ -78,6 +92,7 @@ final class BrowserSessionTest extends TestCase
             $user->email_verified_at = null;
             self::assertSame('/verify-email', $controller->account($request)->getHeaderLine('Location'));
             $controller->logout($request);
+            self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_browser_sessions')->fetchColumn());
             self::assertSame('/sign-in', $controller->account($request)->getHeaderLine('Location'));
             $session->save();
         } finally {

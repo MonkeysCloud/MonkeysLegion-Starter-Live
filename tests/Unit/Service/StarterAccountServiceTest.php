@@ -124,7 +124,7 @@ final class StarterAccountServiceTest extends TestCase
         }
         $db = new PDO('sqlite::memory:');
         $db->exec('CREATE TABLE auth_account_actions (digest TEXT PRIMARY KEY, purpose TEXT, subject TEXT, expires_at INT)');
-        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, password_hash TEXT, remember_token TEXT, updated_at TEXT)');
+        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, password_hash TEXT, two_factor_secret TEXT, remember_token TEXT, updated_at TEXT)');
         $db->exec("INSERT INTO users (id, email, token_version, remember_token, password_hash, updated_at) VALUES (1, 'original@example.test', 1, 'stored-fixture-digest', 'initial-hash', '2026-12-16 00:00:00')");
         $connection = $this->createStub(ConnectionInterface::class);
         $connection->method('pdo')->willReturn($db);

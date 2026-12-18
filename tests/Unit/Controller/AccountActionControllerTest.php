@@ -28,7 +28,7 @@ final class AccountActionControllerTest extends TestCase
         }
         $db = new PDO('sqlite::memory:');
         $db->exec('CREATE TABLE auth_account_actions (digest TEXT PRIMARY KEY, purpose TEXT, subject TEXT, expires_at INT)');
-        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, updated_at TEXT)');
+        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, token_version INT, email_verified_at TEXT, password_hash TEXT, two_factor_secret TEXT, updated_at TEXT)');
         $db->exec("INSERT INTO users (id, email, token_version) VALUES (1, 'member@example.test', 1)");
         $connection = $this->createStub(ConnectionInterface::class);
         $connection->method('pdo')->willReturn($db);

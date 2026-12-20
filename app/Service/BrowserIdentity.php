@@ -31,12 +31,13 @@ final readonly class BrowserIdentity
         return $user;
     }
 
-    public function login(ServerRequestInterface $request, SessionInterface $session, User $user): bool
+    /** @param (\Closure(\PDO, array): bool)|null $check */
+    public function login(ServerRequestInterface $request, SessionInterface $session, User $user, ?\Closure $check = null): bool
     {
         $this->sessions->close($session);
         $this->guard()->login($user);
         try {
-            if ($this->sessions->open($session, $user, $request->getHeaderLine('User-Agent'))) {
+            if ($this->sessions->open($session, $user, $request->getHeaderLine('User-Agent'), $check)) {
                 return true;
             }
         } catch (\Throwable $error) {

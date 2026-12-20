@@ -52,11 +52,11 @@ final readonly class AccountDeletion
                 return false;
             }
 
-            // Add application-owned cleanup here on the same connection, or use FK cascades.
             StarterAccountService::deleteActionsFor($db, $id);
             $db->prepare('DELETE FROM auth_totp_enrollments WHERE user_id = ?')->execute([$id]);
             $db->prepare('DELETE FROM auth_totp_recovery_codes WHERE user_id = ?')->execute([$id]);
             $db->prepare('DELETE FROM auth_browser_sessions WHERE user_id = ?')->execute([$id]);
+            // The optional Live passkey schema cascades from this row in the same transaction.
             $delete = $db->prepare('DELETE FROM users WHERE id = ?');
             $delete->execute([$id]);
             if ($delete->rowCount() !== 1) {

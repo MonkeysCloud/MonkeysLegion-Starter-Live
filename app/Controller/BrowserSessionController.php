@@ -14,6 +14,7 @@ use MonkeysLegion\Auth\Exception\UserAlreadyExistsException;
 use MonkeysLegion\Auth\Service\AuthService;
 use MonkeysLegion\Auth\Service\JwtService;
 use MonkeysLegion\Http\Message\Response;
+use MonkeysLegion\Mlc\Config;
 use MonkeysLegion\Router\Attributes\Route;
 use MonkeysLegion\Router\Attributes\Throttle;
 use MonkeysLegion\Session\Contracts\SessionInterface;
@@ -30,6 +31,7 @@ final readonly class BrowserSessionController
         private BrowserIdentity $identity,
         private Renderer $renderer,
         private ?AccountActionController $actions = null,
+        private ?Config $config = null,
     ) {}
 
     #[Route('GET', '/sign-in', name: 'browser.sign-in')]
@@ -254,6 +256,7 @@ final readonly class BrowserSessionController
     {
         return Response::html($this->renderer->render('auth.browser-session', [
             'screen' => $screen, 'csrf' => $session->token(), 'error' => $error, 'notice' => $notice,
+            'passkeysEnabled' => $this->config?->getBool('passkeys.enabled', false) === true,
             'accountDeleted' => $screen === 'sign-in' && $session->getFlash('starter.account_deleted') === true,
             'passwordUpdated' => $screen === 'sign-in' && $error === ''
                 && $session->getFlash(BrowserPasswordResetController::PASSWORD_UPDATED) === true,

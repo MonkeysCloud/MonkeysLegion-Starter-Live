@@ -17,6 +17,9 @@
         <h1>Your account</h1>
         <a href="/account/two-factor">Authenticator settings</a>
         <a href="/account/sessions">Active browser sessions</a>
+        @if($passkeysEnabled)
+            <a href="/account/passkeys">Manage passkeys</a>
+        @endif
         <a href="/account/delete">Delete account</a>
         <form method="post" action="/sign-out">
             <input type="hidden" name="_csrf" value="{{ $csrf }}">
@@ -81,6 +84,9 @@
         <a href="/sign-up">Create an account</a>
         <a href="/verify-email">Verify your email</a>
         <a href="/forgot-password">Forgot password?</a>
+        @if($passkeysEnabled)
+            <a href="/sign-in/passkey">Sign in with a passkey</a>
+        @endif
     @endif
 </main>
 </body>

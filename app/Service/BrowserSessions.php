@@ -15,14 +15,15 @@ final readonly class BrowserSessions
 {
     public function __construct(private ConnectionInterface $connection, private Config $config) {}
 
-    public function open(SessionInterface $session, User $user, string $agent): bool
+    /** @param (\Closure(PDO, array): bool)|null $check */
+    public function open(SessionInterface $session, User $user, string $agent, ?\Closure $check = null): bool
     {
         $agent = mb_scrub(substr($agent, 0, 255), 'UTF-8');
         $agent = trim(preg_replace('/[\p{C}\p{Z}]+/u', ' ', $agent) ?? '');
-        return AccountTransaction::run($this->connection->pdo(), function (PDO $db) use ($session, $user, $agent): bool {
+        return AccountTransaction::run($this->connection->pdo(), function (PDO $db) use ($session, $user, $agent, $check): bool {
             $row = AccountTransaction::lockUser($db, $user->id);
             if ($row === null || (int) $row['token_version'] !== $user->getTokenVersion()
-                || $row['email_verified_at'] === null) {
+                || $row['email_verified_at'] === null || ($check !== null && !$check($db, $row))) {
                 return false;
             }
             $now = time();

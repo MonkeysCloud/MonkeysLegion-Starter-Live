@@ -20,3 +20,40 @@ jobs:
       - name: Smoke test the first HTTP request
         run: bash tests/smoke-runtime.sh
       - run: composer test
+  live-browser:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.2
+        ports:
+          - 6379/tcp
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, redis
+          coverage: none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: composer install --no-interaction --prefer-dist
+      - run: npm ci && npm run build
+      - run: npm install --prefix "$RUNNER_TEMP/live-browser" playwright@1.66.0 --no-audit --no-fund
+      - run: |
+          "$RUNNER_TEMP/live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise Live with production CSP
+        env:
+          APP_ENV: production
+          APP_DEBUG: 'false'
+          APP_URL: http://127.0.0.1:18636
+          SESSION_COOKIE_SECURE: 'false' # Disposable loopback HTTP only.
+          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+        run: |
+          php -d variables_order=EGPCS -S 127.0.0.1:18636 -t public server.php > "$RUNNER_TEMP/live-php.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/live-php.log"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 "$APP_URL/live-demo" > /dev/null
+          ML_PLAYWRIGHT_MODULE="$RUNNER_TEMP/live-browser/node_modules/playwright" node tests/Browser/live-csp.cjs

@@ -4,11 +4,13 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build",
+        "build": "vite build && npm run build:live",
+        "build:live": "node bin/build-live-assets.mjs",
         "preview": "vite preview"
     },
     "dependencies": {
         "@inertiajs/react": "^2.0.0",
+        "monkeysjs": "2.0.0",
         "react": "^18.3.0",
         "react-dom": "^18.3.0"
     },

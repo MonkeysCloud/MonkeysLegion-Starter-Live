@@ -4,7 +4,7 @@ A PHP-first starter with the MonkeysLegion Live package installed. The included 
 
 ## Quick start
 
-Requires PHP 8.4+, Composer 2, and a supported database for persistence. The project requires MonkeysLegion `^2.2` and installs dependencies from Packagist.
+Requires PHP 8.4+, Composer 2, and a supported database for persistence. The project requires MonkeysLegion `^2.3` and installs dependencies from Packagist.
 
 ```sh
 git clone https://github.com/MonkeysCloud/MonkeysLegion-Starter-Live.git
@@ -17,6 +17,12 @@ Composer creates `.env` from `.env.example` if needed and generates separate ran
 For deployed environments, manage both secrets separately in your deployment configuration. Never commit `.env`.
 
 Set your database credentials in `.env` and prepare your application's schema using the [database guide](docs/guides/database.md). Browser sign-in requires an existing account in that database. Run `composer serve` to start the local server on port 8000.
+
+## Try Live under strict CSP
+
+Run `npm ci && npm run build`, then open `/live-demo`. The example includes a browser counter and a server counter that sends a session CSRF token and signed state to `POST /_live`. The account screens do not depend on the Node build.
+
+The build copies the pinned MonkeysJS browser bundle to `public/assets/monkeysjs.min.js`. Deploy that file with the rest of `public/`; use `npm run build:live` if you only need the Live asset. No CDN or `unsafe-eval` is required. In production, set `APP_URL` to the public origin, serve the starter over HTTPS, and keep the default nonce-based CSP enforced. Do not cache the nonce-bearing page across requests. The public demo endpoint allows only `StarterCounter`; use your own authorized routes for app components.
 
 ## What’s included
 

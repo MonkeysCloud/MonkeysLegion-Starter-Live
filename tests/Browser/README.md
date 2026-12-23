@@ -16,3 +16,9 @@ Use the same disposable HTTPS, SQLite, Redis worker, and Mailpit stack, with a f
 ## Authenticator setup and recovery fixture
 
 Apply `database/migrations/totp-enrollment.sql` and seed the same member with no TOTP secret and no prior recovery codes. Use shared Redis for auth state even on a disposable development server, since the script checks replay protection across requests. Mailpit and a queue worker are not required. Run `node tests/Browser/totp.cjs` against the loopback server. The script changes authenticator settings; reset the account and clear the isolated fixture's Redis state before rerunning.
+
+## Live strict CSP fixture
+
+On a fresh disposable checkout, run `composer install`, `npm ci`, and `npm run build`. Start a PHP server using `php -S 127.0.0.1:18636 -t public server.php` with `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=http://127.0.0.1:18636`, loopback-only `SESSION_COOKIE_SECURE=false`, and isolated Redis with `ext-redis` enabled. Use a fresh configuration cache so the server picks up those settings. No account, database fixture, or mail service is needed for this test.
+
+Run `node tests/Browser/live-csp.cjs` with Playwright and Chromium installed. `ML_BROWSER_URL`, `ML_PLAYWRIGHT_MODULE`, and `ML_CHROMIUM_PATH` can override the defaults. The smoke checks nonce rotation, the self-hosted runtime, browser-local state, two real server round trips, CSRF enforcement, and no CSP violations.

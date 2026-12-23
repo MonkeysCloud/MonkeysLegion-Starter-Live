@@ -9,6 +9,7 @@
 /public/build/
 /public/assets/build/
 /public/hot
+/public/assets/monkeysjs.min.js
 
 # TypeScript build info
 *.tsbuildinfo

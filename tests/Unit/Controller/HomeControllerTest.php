@@ -21,19 +21,19 @@ final class HomeControllerTest extends TestCase
         // Renderer is final — create a real instance with a mock Loader
         $tempDir = sys_get_temp_dir() . '/ml_test_' . uniqid();
         mkdir($tempDir, 0755, true);
-        $templatePath = $tempDir . '/home.ml.php';
+        $templatePath = $tempDir . '/landing.ml.php';
         file_put_contents($templatePath, '<html><body>Home Page</body></html>');
 
         $loader = $this->createMock(Loader::class);
-        $loader->method('getSourcePath')->with('home')->willReturn($templatePath);
-        $loader->method('getCompiledPath')->willReturn($tempDir . '/home.compiled.php');
+        $loader->method('getSourcePath')->with('landing')->willReturn($templatePath);
+        $loader->method('getCompiledPath')->willReturn($tempDir . '/landing.compiled.php');
 
         $parser = new Parser();
         $compiler = new Compiler($parser);
         $renderer = new Renderer($parser, $compiler, $loader, false, $tempDir);
 
         $controller = new HomeController($renderer);
-        $response = $controller->index(new \Laminas\Diactoros\ServerRequest());
+        $response = $controller->index();
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString(
@@ -47,7 +47,7 @@ final class HomeControllerTest extends TestCase
 
         // Cleanup
         @unlink($templatePath);
-        @unlink($tempDir . '/home.compiled.php');
+        @unlink($tempDir . '/landing.compiled.php');
         @rmdir($tempDir);
     }
 }

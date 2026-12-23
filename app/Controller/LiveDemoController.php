@@ -86,12 +86,16 @@ final readonly class LiveDemoController implements RequestHandlerInterface
             }
             $body = json_decode($raw, true, 16);
         }
-        // Limit this public example to its own component and its no-argument action.
+        // Limit the public workbench to one allowed counter action per round trip.
         if (!is_array($body) || ($body['component'] ?? null) !== StarterCounter::class
             || !is_string($body['id'] ?? null) || !is_string($body['checksum'] ?? null)
             || !is_array($body['state'] ?? null) || !is_array($body['meta'] ?? null)
             || ($body['updates'] ?? null) !== []
-            || ($body['calls'] ?? null) !== [['method' => 'increment', 'args' => []]]) {
+            || !in_array($body['calls'] ?? null, [
+                [['method' => 'increment', 'args' => []]],
+                [['method' => 'increment', 'args' => [5]]],
+                [['method' => 'reset', 'args' => []]],
+            ], true)) {
             return Response::json(['error' => 'Invalid counter request.'], 422);
         }
 

@@ -34,7 +34,7 @@
         "php": "^8.4",
         "laminas/laminas-diactoros": "^3.8",
         "monkeyscloud/monkeyslegion": "^2.3",
-        "monkeyscloud/monkeyslegion-live": "^1.0",
+        "monkeyscloud/monkeyslegion-live": "^1.1",
         "monkeyscloud/monkeyslegion-queue": "^2.0.3",
         "monkeyscloud/monkeyslegion-webauthn": "^1.0",
         "monolog/monolog": "^3.10"

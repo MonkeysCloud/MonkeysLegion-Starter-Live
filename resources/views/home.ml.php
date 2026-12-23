@@ -23,6 +23,7 @@
 
     <span class="welcome-version-badge">v2</span>
     <p class="welcome-subtitle">You're ready to build.</p>
+    <p><a href="/live-demo">Try the Live counter</a></p>
 
     <div class="welcome-divider" aria-hidden="true"></div>
 </div>

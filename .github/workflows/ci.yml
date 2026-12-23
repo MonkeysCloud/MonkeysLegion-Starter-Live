@@ -42,14 +42,15 @@ jobs:
       - run: composer install --no-interaction --prefer-dist
       - run: npm ci && npm run build
       - run: npm install --prefix "$RUNNER_TEMP/live-browser" playwright@1.66.0 --no-audit --no-fund
-      - run: "$RUNNER_TEMP/live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: |
+          "$RUNNER_TEMP/live-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Exercise Live with production CSP
         env:
           APP_ENV: production
           APP_DEBUG: 'false'
           APP_URL: http://127.0.0.1:18636
           SESSION_COOKIE_SECURE: 'false' # Disposable loopback HTTP only.
-          REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
         run: |
           php -d variables_order=EGPCS -S 127.0.0.1:18636 -t public server.php > "$RUNNER_TEMP/live-php.log" 2>&1 &
           pid=$!

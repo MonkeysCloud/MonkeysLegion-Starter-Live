@@ -29,9 +29,11 @@ final class HomeController
         summary: 'Render welcome page',
         tags: ['Page'],
     )]
-    public function index(ServerRequestInterface $request): Response
+    public function index(): Response
     {
-        return $this->renderWelcome($request, 'Welcome — MonkeysLegion v2');
+        return Response::html($this->renderer->render('landing', [
+            'phpVersion' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
+        ]));
     }
 
     public function renderWelcome(ServerRequestInterface $request, string $title): Response

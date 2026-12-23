@@ -12,12 +12,25 @@ use PHPUnit\Framework\Attributes\Test;
 final class HomePageTest extends FeatureTestCase
 {
     #[Test]
-    public function homePageRendersWelcome(): void
+    public function homePageLinksToWorkbenchAndQuickStart(): void
     {
         $response = $this->get('/');
 
         $this->assertStatus($response, 200);
-        $this->assertResponseContains($response, '<title>Welcome — MonkeysLegion v2</title>');
+        $this->assertResponseContains($response, '<title>MonkeysLegion Live — PHP-first starter</title>');
+        $this->assertResponseContains($response, 'href="/live-demo"');
+        $this->assertResponseContains($response, 'id="start"');
+        $this->assertResponseContains($response, 'npm run build:live');
+        self::assertStringNotContainsString('<script', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function aboutKeepsItsOwnPage(): void
+    {
+        $response = $this->get('/about');
+
+        $this->assertStatus($response, 200);
+        $this->assertResponseContains($response, '<title>About MonkeysLegion</title>');
     }
 
     #[Test]

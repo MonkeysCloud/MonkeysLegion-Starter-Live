@@ -28,10 +28,20 @@ async function main() {
 
         await page.getByRole('button', { name: 'Increment in the browser' }).click();
         await page.waitForFunction(() => document.querySelector('#browser-count').textContent === '1');
-        for (const count of ['1', '2']) {
+        await page.getByLabel('Signal gain').press('End');
+        await page.waitForFunction(() => document.querySelector('#gain-readout').textContent === '100');
+        assert.equal(await page.locator('.signal-bars meter').nth(6).evaluate(meter => meter.value), 100);
+        await page.getByLabel('Signal label').fill('Studio feed');
+        await page.waitForFunction(() => document.querySelector('.signal-label').textContent === 'Studio feed');
+        await page.getByRole('radio', { name: 'B Citrus' }).check();
+        await page.waitForFunction(() => document.querySelector('.monitor-citrus .channel')?.textContent === 'CH B');
+        await page.getByText('Two-way binding', { exact: false }).first().click();
+        assert.equal(await page.locator('details').first().getAttribute('open'), '');
+
+        for (const [name, count] of [['Increment on the server', '1'], ['Burst +5', '6'], ['Reset', '0'], ['Increment on the server', '1']]) {
             const [response] = await Promise.all([
                 page.waitForResponse(response => new URL(response.url()).pathname === '/_live' && response.request().method() === 'POST'),
-                page.getByRole('button', { name: 'Increment on the server' }).click(),
+                page.getByRole('button', { name, exact: true }).click(),
             ]);
             assert.equal(response.status(), 200, await response.text());
             await page.waitForFunction(value => document.querySelector('#server-count').textContent === value, count);
@@ -39,8 +49,17 @@ async function main() {
         const denied = await page.request.post(new URL('/_live', base).href, { data: {} });
         assert.equal(denied.status(), 419);
         assert.deepEqual(await page.evaluate(() => window.cspViolations), []);
+        for (const width of [1440, 768, 390, 320]) {
+            await page.setViewportSize({ width, height: 900 });
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Horizontal overflow at ${width}px`);
+            const monitor = await page.locator('.monitor').boundingBox();
+            const controls = await page.locator('.controls').boundingBox();
+            const server = await page.locator('.server-panel').boundingBox();
+            if (width === 1440) assert.ok(monitor.x < controls.x && controls.x < server.x);
+            if (width === 320) assert.ok(monitor.y < controls.y && controls.y < server.y);
+        }
         assert.deepEqual(errors, []);
-        console.log('Live CSP smoke passed: fresh nonces, browser state, two real server round trips, and CSRF enforcement.');
+        console.log('Live CSP smoke passed: fresh nonces, interactive signal monitor, four PHP round trips, CSRF enforcement, and responsive layouts.');
     } finally {
         await browser.close();
     }

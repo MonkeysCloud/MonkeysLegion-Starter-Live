@@ -41,6 +41,7 @@ jobs:
           cache: npm
       - run: composer install --no-interaction --prefer-dist
       - run: npm ci && npm run build
+      - run: node --test tests/Frontend/validation-preview.test.mjs
       - run: npm install --prefix "$RUNNER_TEMP/live-browser" playwright@1.66.0 --no-audit --no-fund
       - run: |
           "$RUNNER_TEMP/live-browser/node_modules/.bin/playwright" install --with-deps chromium

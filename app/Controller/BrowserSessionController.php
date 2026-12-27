@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Controller\Api\AccountActionController;
+use App\Dto\PreviewDemoRequest;
 use App\Entity\User;
+use App\Middleware\ValidationPreviewDemo;
 use App\Service\BrowserIdentity;
 use MonkeysLegion\Auth\DTO\AuthResult;
 use MonkeysLegion\Auth\Exception\AuthException;
@@ -112,7 +114,25 @@ final readonly class BrowserSessionController
         if (!$user instanceof User) {
             return self::redirect('/sign-in');
         }
-        return !$user->isVerified ? self::redirect('/verify-email') : $this->view($session, 'account');
+        if (!$user->isVerified) {
+            return self::redirect('/verify-email');
+        }
+        $nonce = $request->getAttribute('csp_nonce');
+        return $this->view($session, 'account', nonce: is_string($nonce) ? $nonce : '');
+    }
+
+    #[Route('POST', '/account/validation-preview-demo', name: 'browser.validation-preview-demo',
+        middleware: [ValidationPreviewDemo::class])]
+    public function savePreviewDemo(ServerRequestInterface $request): Response
+    {
+        $session = $this->session($request);
+        $dto = $request->getAttribute('dto');
+        if ($session === null || !$dto instanceof PreviewDemoRequest) {
+            return Response::json(['message' => 'Validation preview demo is unavailable.'], 503);
+        }
+        $saved = ['label' => $dto->label, 'quantity' => $dto->quantity, 'includeNote' => $dto->includeNote];
+        $session->set('starter.validation_preview_demo', $saved);
+        return Response::json(['saved' => $saved])->withHeader('Cache-Control', 'private, no-store');
     }
 
     #[Route('POST', '/sign-out', name: 'browser.sign-out')]
@@ -252,11 +272,15 @@ final readonly class BrowserSessionController
             ? $session : null;
     }
 
-    private function view(SessionInterface $session, string $screen, string $error = '', int $status = 200, string $notice = ''): Response
+    private function view(SessionInterface $session, string $screen, string $error = '', int $status = 200, string $notice = '', string $nonce = ''): Response
     {
+        $previewEnabled = $screen === 'account' && $this->config?->getBool('validation_preview_demo.enabled', false) === true;
         return Response::html($this->renderer->render('auth.browser-session', [
             'screen' => $screen, 'csrf' => $session->token(), 'error' => $error, 'notice' => $notice,
             'passkeysEnabled' => $this->config?->getBool('passkeys.enabled', false) === true,
+            'previewEnabled' => $previewEnabled,
+            'previewSaved' => $previewEnabled ? $session->get('starter.validation_preview_demo') : null,
+            'nonce' => $nonce,
             'accountDeleted' => $screen === 'sign-in' && $session->getFlash('starter.account_deleted') === true,
             'passwordUpdated' => $screen === 'sign-in' && $error === ''
                 && $session->getFlash(BrowserPasswordResetController::PASSWORD_UPDATED) === true,

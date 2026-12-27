@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Account — MonkeysLegion</title>
+    @if($previewEnabled)
+        <script type="module" nonce="{{ $nonce }}" src="/assets/js/validation-preview-demo.js"></script>
+    @endif
 </head>
 <body>
 <main>
@@ -21,6 +24,29 @@
             <a href="/account/passkeys">Manage passkeys</a>
         @endif
         <a href="/account/delete">Delete account</a>
+        @if($previewEnabled)
+            <section aria-labelledby="preview-title">
+                <h2 id="preview-title">Validation preview demo</h2>
+                @if($previewSaved !== null)
+                    <p>Saved in this session: {{ $previewSaved['label'] }} ({{ $previewSaved['quantity'] }})</p>
+                @endif
+                <form data-validation-preview-demo action="/account/validation-preview-demo" method="post" hidden novalidate>
+                    <input type="hidden" name="_csrf" value="{{ $csrf }}">
+                    <fieldset>
+                        <legend>Example values</legend>
+                        <label>Label <input name="label" value="{{ $previewSaved['label'] ?? '' }}" aria-describedby="preview-label-error"></label>
+                        <p id="preview-label-error" data-error="label"></p>
+                        <label>Quantity <input name="quantity" type="number" value="{{ $previewSaved['quantity'] ?? 1 }}" aria-describedby="preview-quantity-error"></label>
+                        <p id="preview-quantity-error" data-error="quantity"></p>
+                        <label><input name="includeNote" type="checkbox" aria-describedby="preview-note-error" @if($previewSaved['includeNote'] ?? false) checked @endif> Include a note</label>
+                        <p id="preview-note-error" data-error="includeNote"></p>
+                        <button type="button" data-check>Check values</button>
+                        <button type="submit">Save example values</button>
+                    </fieldset>
+                    <p role="status"></p>
+                </form>
+            </section>
+        @endif
         <form method="post" action="/sign-out">
             <input type="hidden" name="_csrf" value="{{ $csrf }}">
             <button type="submit">Sign out</button>

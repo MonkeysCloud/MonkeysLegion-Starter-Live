@@ -78,6 +78,21 @@ When validation fails, a 422 Unprocessable Entity response is returned:
 }
 ```
 
+## Preview validation on a server-rendered form
+
+The Live starter includes a standalone browser module, `/assets/js/validation-preview.js`, that can be used alongside MonkeysJS. It does not change Live component actions or automatically enable previews for forms. Use it only with a same-origin POST route explicitly configured with `PrecognitiveValidationMiddleware` after authentication, authorization, CSRF, and throttling. Sending the header alone to an ordinary write route does not prevent it from saving.
+
+```js
+import { createValidationPreview } from '/assets/js/validation-preview.js';
+
+const preview = createValidationPreview('/account/validation-preview-demo', csrfToken);
+const result = await preview.check({ label: 'Sample', quantity: 2, includeNote: false });
+```
+
+Send the whole typed JSON DTO, not raw `FormData` strings. Keep one helper per form and call `preview.cancel()` when input changes, when submitting normally, and when leaving the page. Superseded results resolve to `undefined`. A preview is valid only on `204` with `Precognition-Success: true`; a `422` with an `errors` list of `{field, message}` entries returns field errors. A valid preview does not replace validation on submit.
+
+To try the opt-in example, install the starter dependencies (including Validation `^2.3`), set `VALIDATION_PREVIEW_DEMO_ENABLED=true` in `.env`, restart the app, sign in as a verified user and open `/account`. **Check values** leaves the saved values unchanged. **Save example values** submits without the preview header and stores the sample in the current session. Reload the page to see it. The usual session bookkeeping still runs during preview. Run `node --test tests/Frontend/validation-preview.test.mjs` and `vendor/bin/phpunit --filter ValidationPreviewDemoTest` to exercise the helper and route.
+
 ## Custom Validation
 
 Create custom validation rules by implementing the validator interface:

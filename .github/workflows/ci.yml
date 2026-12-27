@@ -21,7 +21,7 @@ jobs:
         run: bash tests/smoke-runtime.sh
       - run: composer test
   live-browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       redis:
         image: redis:7.2
@@ -56,4 +56,5 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/live-php.log"' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 "$APP_URL/live-demo" > /dev/null
+          php tests/Browser/testing-smoke.php "$APP_URL" "$RUNNER_TEMP/live-browser"
           ML_PLAYWRIGHT_MODULE="$RUNNER_TEMP/live-browser/node_modules/playwright" node tests/Browser/live-csp.cjs

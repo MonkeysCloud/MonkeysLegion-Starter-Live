@@ -10,12 +10,18 @@ use MonkeysLegion\Mlc\Config;
 use MonkeysLegion\Session\Contracts\SessionInterface;
 use PDO;
 
-/** Server-side browser authorization in addition to the starter's SessionGuard. */
+/**
+ * Server-side browser authorization in addition to the starter's SessionGuard.
+ *
+ * @phpstan-import-type LockedUserRow from AccountTransaction
+ */
 final readonly class BrowserSessions
 {
-    public function __construct(private ConnectionInterface $connection, private Config $config) {}
+    public function __construct(private ConnectionInterface $connection, private Config $config)
+    {
+    }
 
-    /** @param (\Closure(PDO, array): bool)|null $check */
+    /** @param (\Closure(PDO, LockedUserRow): bool)|null $check */
     public function open(SessionInterface $session, User $user, string $agent, ?\Closure $check = null): bool
     {
         $agent = mb_scrub(substr($agent, 0, 255), 'UTF-8');
@@ -47,6 +53,7 @@ final readonly class BrowserSessions
         $params = [self::digest($session), $user->id, $user->getTokenVersion(), $now];
         $stmt = $db->prepare('SELECT last_seen_at FROM auth_browser_sessions' . $where);
         $stmt->execute($params);
+        /** @var int|string|false $seen */
         $seen = $stmt->fetchColumn();
         $stmt->closeCursor();
         if ($seen === false) {
@@ -67,12 +74,14 @@ final readonly class BrowserSessions
             . ' ORDER BY last_seen_at DESC, id');
         $stmt->execute([$user->id, $user->getTokenVersion(), time()]);
         $digest = self::digest($session);
+        /** @var list<array{id: string, session_digest: string, user_agent: string, last_seen_at: int|string}> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         return array_map(static fn (array $row): array => [
-            'id' => (string) $row['id'],
-            'user_agent' => $row['user_agent'] !== '' ? (string) $row['user_agent'] : 'Unknown browser',
+            'id' => $row['id'],
+            'user_agent' => $row['user_agent'] !== '' ? $row['user_agent'] : 'Unknown browser',
             'seen' => gmdate('Y-m-d H:i:s', (int) $row['last_seen_at']) . ' UTC',
-            'current' => hash_equals($digest, (string) $row['session_digest']),
-        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+            'current' => hash_equals($digest, $row['session_digest']),
+        ], $rows);
     }
 
     public function revoke(SessionInterface $session, User $user, string $id): bool

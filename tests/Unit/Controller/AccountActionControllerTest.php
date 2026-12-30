@@ -18,6 +18,7 @@ use MonkeysLegion\Mlc\Config;
 use MonkeysLegion\Queue\Contracts\QueueDispatcherInterface;
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\DatabaseQuery;
 
 final class AccountActionControllerTest extends TestCase
 {
@@ -48,13 +49,15 @@ final class AccountActionControllerTest extends TestCase
         self::assertSame(202, $known->getStatusCode());
         self::assertSame(202, $unknown->getStatusCode());
         self::assertSame((string) $known->getBody(), (string) $unknown->getBody());
-        self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
+        self::assertSame(0, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
 
         $token = null;
         $mail = $this->createMock(TransportInterface::class);
         $mail->expects(self::once())->method('send')->willReturnCallback(static function (Message $message) use (&$token): void {
             self::assertSame('member@example.test', $message->getTo());
-            self::assertSame(1, preg_match('/\b[a-f0-9]{64}\b/', $message->getContent(), $match));
+            if (preg_match('/\b[a-f0-9]{64}\b/', $message->getContent(), $match) !== 1) {
+                self::fail('Expected the confirmation code in the email.');
+            }
             $token = $match[0];
         });
         foreach ($jobs as $job) {

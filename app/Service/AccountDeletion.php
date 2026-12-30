@@ -22,7 +22,8 @@ final readonly class AccountDeletion
         private TotpProvider $totp,
         private Encrypter $encrypter,
         private ChallengeReplayStoreInterface $replay,
-    ) {}
+    ) {
+    }
 
     public function delete(
         User $user,
@@ -37,7 +38,8 @@ final readonly class AccountDeletion
             $id = $user->id;
             $row = AccountTransaction::lockUser($db, $id);
             if ($row === null || (int) $row['token_version'] !== $user->getTokenVersion()
-                || $row['email_verified_at'] === null || !$this->passwords->verify($password, (string) $row['password_hash'])) {
+                || $row['email_verified_at'] === null || $row['password_hash'] === null
+                || !$this->passwords->verify($password, $row['password_hash'])) {
                 return false;
             }
             // Lock the actual device record too: a simultaneous remote revocation either

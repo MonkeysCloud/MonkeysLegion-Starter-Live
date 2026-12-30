@@ -47,6 +47,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\NullLogger;
+use Tests\Support\DatabaseQuery;
 
 final class BrowserTotpTest extends TestCase
 {
@@ -142,7 +143,12 @@ final class BrowserTotpTest extends TestCase
                     BrowserSessionController::class => new BrowserSessionController($auth, $identity, $views),
                     BrowserTotpController::class => new BrowserTotpController($identity, $enrollment, $limit, $state, $views),
                     BrowserAccountController::class => new BrowserAccountController(
-                        $identity, $devices, $deletion, $limit, $views, new NullLogger(),
+                        $identity,
+                        $devices,
+                        $deletion,
+                        $limit,
+                        $views,
+                        new NullLogger(),
                     ),
                 ]);
                 Container::setInstance($container);
@@ -183,7 +189,7 @@ final class BrowserTotpTest extends TestCase
         } finally {
             $previousContainer === null ? Container::resetInstance() : Container::setInstance($previousContainer);
             foreach (new \FilesystemIterator($dir) as $file) {
-                unlink($file->getPathname());
+                unlink($file instanceof \SplFileInfo ? $file->getPathname() : $file);
             }
             rmdir($dir);
         }
@@ -204,9 +210,11 @@ final class BrowserTotpTest extends TestCase
             $setup = $request(self::SETTINGS . '/begin', $cookie, $proof + ['_csrf' => $csrf]);
             self::assertSame('private, no-store', $setup->getHeaderLine('Cache-Control'));
             self::assertSame(1, preg_match('/id="setup-key">([A-Z2-7]+)</', (string) $setup->getBody(), $match));
-            $secret = $match[1];
-            self::assertNull($db->query('SELECT two_factor_secret FROM users WHERE id = 1')->fetchColumn());
-            self::assertStringNotContainsString($secret, $db->query('SELECT secret_ciphertext FROM auth_totp_enrollments')->fetchColumn());
+            $secret = $match[1] ?? self::fail('Expected a setup key in the enrollment form.');
+            self::assertNull(DatabaseQuery::run($db, 'SELECT two_factor_secret FROM users WHERE id = 1')->fetchColumn());
+            $ciphertext = DatabaseQuery::run($db, 'SELECT secret_ciphertext FROM auth_totp_enrollments')->fetchColumn();
+            self::assertIsString($ciphertext);
+            self::assertStringNotContainsString($secret, $ciphertext);
             $generate = new \ReflectionMethod($totp, 'generateCode');
             // Leave time for all assertions before the TOTP window changes.
             if (time() % 30 >= 28) {
@@ -226,9 +234,10 @@ final class BrowserTotpTest extends TestCase
             $completed = $request(self::SETTINGS . '/confirm', $cookie, $confirm);
             $codes = self::codes($completed);
             self::assertNotSame($oldCookie, $cookie);
-            self::assertStringStartsWith('enc:v1:', $db->query('SELECT two_factor_secret FROM users WHERE id = 1')->fetchColumn());
-            self::assertNull($db->query('SELECT remember_token FROM users WHERE id = 1')->fetchColumn());
-            $digests = $db->query('SELECT digest FROM auth_totp_recovery_codes')->fetchAll(PDO::FETCH_COLUMN);
+            $storedSecret = DatabaseQuery::fetchString($db, 'SELECT two_factor_secret FROM users WHERE id = 1');
+            self::assertStringStartsWith('enc:v1:', $storedSecret);
+            self::assertNull(DatabaseQuery::run($db, 'SELECT remember_token FROM users WHERE id = 1')->fetchColumn());
+            $digests = DatabaseQuery::run($db, 'SELECT digest FROM auth_totp_recovery_codes')->fetchAll(PDO::FETCH_COLUMN);
             self::assertEqualsCanonicalizing(array_map(static fn (string $code): string => hash('sha256', $code), $codes), $digests);
             self::assertSame('/sign-in', $request(self::SETTINGS, $other)->getHeaderLine('Location'));
             self::assertSame('/sign-in', $request(self::SETTINGS, $cookie)->getHeaderLine('Location'));
@@ -239,7 +248,7 @@ final class BrowserTotpTest extends TestCase
             self::assertSame(401, $verify($cookie, $totpCode)->getStatusCode());
             self::assertSame('/sign-in/two-factor', $login($cookie)->getHeaderLine('Location'));
             self::assertSame('/account', $verify($cookie, strtolower($codes[0]))->getHeaderLine('Location'));
-            self::assertSame(7, (int) $db->query('SELECT COUNT(*) FROM auth_totp_recovery_codes')->fetchColumn());
+            self::assertSame(7, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_totp_recovery_codes')->fetchColumn());
             self::assertSame('/sign-in/two-factor', $login($other)->getHeaderLine('Location'));
             self::assertSame(401, $verify($other, $codes[0])->getStatusCode());
 
@@ -255,8 +264,8 @@ final class BrowserTotpTest extends TestCase
             self::assertSame(422, $request(self::SETTINGS . '/disable', $cookie, $manage)->getStatusCode());
             $manage['code'] = $generate->invoke($totp, $secret, $step + 1);
             self::assertStringContainsString('protection is disabled', (string) $request(self::SETTINGS . '/disable', $cookie, $manage)->getBody());
-            self::assertNull($db->query('SELECT two_factor_secret FROM users WHERE id = 1')->fetchColumn());
-            self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_totp_recovery_codes')->fetchColumn());
+            self::assertNull(DatabaseQuery::run($db, 'SELECT two_factor_secret FROM users WHERE id = 1')->fetchColumn());
+            self::assertSame(0, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_totp_recovery_codes')->fetchColumn());
             self::assertSame('/account', $login($cookie)->getHeaderLine('Location'));
             $proof['_csrf'] = self::csrf($request(self::SETTINGS, $cookie));
             self::assertSame(429, $request(self::SETTINGS . '/begin', $cookie, $proof)->getStatusCode());
@@ -281,16 +290,17 @@ final class BrowserTotpTest extends TestCase
             self::assertStringNotContainsString($second, $html);
             self::assertStringNotContainsString(hash('sha256', $second), $html);
             self::assertSame(1, preg_match('/name="device" value="([a-f0-9]{32})"/', $html, $match));
+            $device = $match[1] ?? self::fail('Expected a device ID in the session list.');
             $csrf = self::csrf($listed);
             $revoke = $path . '/revoke';
-            $otherId = $db->query('SELECT id FROM auth_browser_sessions WHERE user_id = 10')->fetchColumn();
-            $currentId = $db->query("SELECT id FROM auth_browser_sessions WHERE user_agent = 'First browser'")->fetchColumn();
-            self::assertSame(419, $request($revoke, $current, ['device' => $match[1]])->getStatusCode());
-            self::assertSame(419, $request($revoke, $current, ['device' => $match[1], '_csrf' => $csrf], 'https://elsewhere.test')->getStatusCode());
+            $otherId = DatabaseQuery::run($db, 'SELECT id FROM auth_browser_sessions WHERE user_id = 10')->fetchColumn();
+            $currentId = DatabaseQuery::run($db, "SELECT id FROM auth_browser_sessions WHERE user_agent = 'First browser'")->fetchColumn();
+            self::assertSame(419, $request($revoke, $current, ['device' => $device])->getStatusCode());
+            self::assertSame(419, $request($revoke, $current, ['device' => $device, '_csrf' => $csrf], 'https://elsewhere.test')->getStatusCode());
             foreach ([$otherId, $currentId, str_repeat('0', 32)] as $id) {
                 self::assertSame(404, $request($revoke, $current, ['device' => $id, '_csrf' => $csrf])->getStatusCode());
             }
-            $data = ['device' => $match[1], '_csrf' => $csrf];
+            $data = ['device' => $device, '_csrf' => $csrf];
             self::assertSame($path, $request($revoke, $current, $data)->getHeaderLine('Location'));
             self::assertSame(404, $request($revoke, $current, $data)->getStatusCode());
             self::assertSame('/sign-in', $request(self::SETTINGS, $second)->getHeaderLine('Location'));
@@ -300,7 +310,7 @@ final class BrowserTotpTest extends TestCase
             self::assertSame('/account', $login($second, agent: 'Expiring browser')->getHeaderLine('Location'));
             $db->exec("UPDATE auth_browser_sessions SET last_seen_at = 1 WHERE user_agent = 'Expiring browser'");
             self::assertSame(200, $request('/account', $second)->getStatusCode());
-            self::assertGreaterThan(1, (int) $db->query("SELECT last_seen_at FROM auth_browser_sessions WHERE user_agent = 'Expiring browser'")->fetchColumn());
+            self::assertGreaterThan(1, (int) DatabaseQuery::run($db, "SELECT last_seen_at FROM auth_browser_sessions WHERE user_agent = 'Expiring browser'")->fetchColumn());
             $db->exec("UPDATE auth_browser_sessions SET expires_at = 1 WHERE user_agent = 'Expiring browser'");
             self::assertStringNotContainsString('Expiring browser', (string) $request($path, $current)->getBody());
             self::assertSame('/sign-in', $request('/account', $second)->getHeaderLine('Location'));
@@ -345,7 +355,7 @@ final class BrowserTotpTest extends TestCase
             self::assertSame(409, $request($path, $member, $proof)->getStatusCode());
             foreach (['users' => 2, 'auth_browser_sessions' => 3, 'auth_account_actions' => 4,
                 'auth_totp_enrollments' => 2, 'auth_totp_recovery_codes' => 2, 'custom_data' => 1] as $table => $count) {
-                self::assertSame($count, (int) $db->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn(), $table);
+                self::assertSame($count, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM ' . $table)->fetchColumn(), $table);
             }
             self::assertSame(200, $request('/account', $second)->getStatusCode());
             $db->exec('DELETE FROM custom_data');
@@ -363,9 +373,9 @@ final class BrowserTotpTest extends TestCase
             self::assertFalse($accounts->resetPassword($signed, 'Rejected-fixture-password!'));
             foreach (['users', 'auth_browser_sessions', 'auth_account_actions', 'auth_totp_enrollments',
                 'auth_totp_recovery_codes'] as $table) {
-                self::assertSame(1, (int) $db->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn(), $table);
+                self::assertSame(1, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM ' . $table)->fetchColumn(), $table);
             }
-            self::assertSame(10, (int) $db->query('SELECT id FROM users')->fetchColumn());
+            self::assertSame(10, (int) DatabaseQuery::run($db, 'SELECT id FROM users')->fetchColumn());
             self::assertNull($accounts->issue(AccountAction::ResetPassword, 1));
         });
     }
@@ -381,7 +391,7 @@ final class BrowserTotpTest extends TestCase
             $used = $generate->invoke($totp, $secret, $step);
             $cookie = $other = '';
             self::assertSame('/sign-in/two-factor', $login($cookie)->getHeaderLine('Location'));
-            self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_browser_sessions')->fetchColumn());
+            self::assertSame(0, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_browser_sessions')->fetchColumn());
             self::assertSame('/account', $verify($cookie, $used)->getHeaderLine('Location'));
             $path = '/account/delete';
             $form = $request($path, $cookie);
@@ -392,7 +402,7 @@ final class BrowserTotpTest extends TestCase
             }
             $fresh = $generate->invoke($totp, $secret, $step + 1);
             self::assertSame('/sign-in', $request($path, $cookie, ['code' => $fresh] + $proof)->getHeaderLine('Location'));
-            self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM users WHERE id = 1')->fetchColumn());
+            self::assertSame(0, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM users WHERE id = 1')->fetchColumn());
 
             self::assertSame('/account', $login($other, 'other@example.test')->getHeaderLine('Location'));
             $attempt = ['_csrf' => self::csrf($request($path, $other)), 'password' => 'incorrect', 'confirm' => 'delete'];
@@ -400,7 +410,7 @@ final class BrowserTotpTest extends TestCase
                 self::assertSame(422, $request($path, $other, $attempt)->getStatusCode());
             }
             self::assertSame(429, $request($path, $other, ['password' => self::PASSWORD] + $attempt)->getStatusCode());
-            self::assertSame(10, (int) $db->query('SELECT id FROM users')->fetchColumn());
+            self::assertSame(10, (int) DatabaseQuery::run($db, 'SELECT id FROM users')->fetchColumn());
         });
     }
 
@@ -408,7 +418,7 @@ final class BrowserTotpTest extends TestCase
     {
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(1, preg_match('/name="_csrf" value="([a-f0-9]+)"/', (string) $response->getBody(), $match));
-        return $match[1];
+        return $match[1] ?? self::fail('Expected a CSRF token in the form.');
     }
 
     /** @return list<string> */

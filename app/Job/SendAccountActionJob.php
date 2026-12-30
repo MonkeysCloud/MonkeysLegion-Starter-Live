@@ -16,12 +16,20 @@ use MonkeysLegion\Queue\Contracts\DispatchableJobInterface;
 /** The queue carries the recipient and action, never the raw credential. */
 final readonly class SendAccountActionJob implements DispatchableJobInterface
 {
-    public function __construct(private string $email, private string $purpose) {}
+    public function __construct(private string $email, private string $purpose)
+    {
+    }
 
     public function handle(): void
     {
         $container = Container::instance();
-        $this->deliver($container->get(StarterAccountService::class), $container->get(TransportInterface::class), $container->get(Config::class));
+        $accounts = $container->get(StarterAccountService::class);
+        $mail = $container->get(TransportInterface::class);
+        $config = $container->get(Config::class);
+        if (!$accounts instanceof StarterAccountService || !$mail instanceof TransportInterface || !$config instanceof Config) {
+            throw new \TypeError('Invalid service bindings for account action delivery.');
+        }
+        $this->deliver($accounts, $mail, $config);
     }
 
     public function deliver(StarterAccountService $accounts, TransportInterface $mail, Config $config): void
@@ -48,8 +56,11 @@ final readonly class SendAccountActionJob implements DispatchableJobInterface
         $delivery = $resetUrl === null ? $target : '<a href="'
             . htmlspecialchars($target, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
             . '">Reset your password</a>';
-        $message = new Message(to: $this->email, subject: $subject,
-            content: "{$instructions} It expires in 30 minutes.\n\n{$delivery}\n\nIgnore this message if you did not request it.");
+        $message = new Message(
+            to: $this->email,
+            subject: $subject,
+            content: "{$instructions} It expires in 30 minutes.\n\n{$delivery}\n\nIgnore this message if you did not request it."
+        );
         $message->setFrom($from);
         $mail->send($message);
     }

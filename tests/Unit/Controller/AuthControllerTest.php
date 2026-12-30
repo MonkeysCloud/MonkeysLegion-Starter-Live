@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tests\Unit\Controller;
@@ -15,6 +16,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
+use Tests\Support\JsonResponse;
 
 #[CoversClass(AuthController::class)]
 final class AuthControllerTest extends TestCase
@@ -47,7 +49,8 @@ final class AuthControllerTest extends TestCase
         $response = $controller->login(new LoginRequest('bad@test.com', 'password1'));
 
         $this->assertSame(401, $response->getStatusCode());
-        $body = json_decode((string) $response->getBody(), true);
+        $body = JsonResponse::decode($response);
+        $this->assertArrayHasKey('error', $body);
         $this->assertSame('Invalid credentials', $body['error']);
     }
 
@@ -86,8 +89,8 @@ final class AuthControllerTest extends TestCase
         $response = $controller->login(new LoginRequest('test@test.com', 'correct1'));
 
         $this->assertSame(200, $response->getStatusCode());
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertSame(5, $body['data']['user_id']);
+        $body = JsonResponse::decode($response);
+        $this->assertSame(5, JsonResponse::arrayAt($body, 'data')['user_id']);
     }
 
     #[Test]
@@ -102,12 +105,14 @@ final class AuthControllerTest extends TestCase
 
         $controller = $this->makeController(repo: $repo);
         $response = $controller->register(new CreateUserRequest(
-            'taken@test.com', 'Name', 'password1',
+            'taken@test.com',
+            'Name',
+            'password1',
         ));
 
         $this->assertSame(422, $response->getStatusCode());
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertSame('Email already registered', $body['details']['email']);
+        $body = JsonResponse::decode($response);
+        $this->assertSame('Email already registered', JsonResponse::arrayAt($body, 'details')['email']);
     }
 
     #[Test]
@@ -134,12 +139,14 @@ final class AuthControllerTest extends TestCase
         // Override createUser to return our prepared user
         $controller = new AuthController($repo, $service);
         $response = $controller->register(new CreateUserRequest(
-            'new@test.com', 'New', 'password1',
+            'new@test.com',
+            'New',
+            'password1',
         ));
 
         $this->assertSame(201, $response->getStatusCode());
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertSame('new@test.com', $body['data']['email']);
+        $body = JsonResponse::decode($response);
+        $this->assertSame('new@test.com', JsonResponse::arrayAt($body, 'data')['email']);
     }
 
     #[Test]
@@ -151,7 +158,7 @@ final class AuthControllerTest extends TestCase
         $response = $controller->logout($request);
 
         $this->assertSame(200, $response->getStatusCode());
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertSame('Logged out successfully', $body['data']['message']);
+        $body = JsonResponse::decode($response);
+        $this->assertSame('Logged out successfully', JsonResponse::arrayAt($body, 'data')['message']);
     }
 }

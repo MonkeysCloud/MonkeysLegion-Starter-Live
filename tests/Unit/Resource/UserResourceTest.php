@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tests\Unit\Resource;
@@ -8,6 +9,7 @@ use App\Resource\UserResource;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\JsonResponse;
 
 #[CoversClass(UserResource::class)]
 final class UserResourceTest extends TestCase
@@ -41,8 +43,8 @@ final class UserResourceTest extends TestCase
         $this->assertSame('test@example.com', $data['attributes']['email']);
         $this->assertSame('Jorge', $data['attributes']['name']);
         $this->assertTrue($data['attributes']['is_verified']);
-        $this->assertArrayHasKey('created_at', $data['attributes']);
-        $this->assertArrayHasKey('updated_at', $data['attributes']);
+        $this->assertSame($user->created_at->format('c'), $data['attributes']['created_at']);
+        $this->assertSame($user->updated_at->format('c'), $data['attributes']['updated_at']);
     }
 
     #[Test]
@@ -54,9 +56,9 @@ final class UserResourceTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('application/json', $response->getHeaderLine('Content-Type'));
 
-        $body = json_decode((string) $response->getBody(), true);
+        $body = JsonResponse::decode($response);
         $this->assertArrayHasKey('data', $body);
-        $this->assertSame(1, $body['data']['id']);
+        $this->assertSame(1, JsonResponse::arrayAt($body, 'data')['id']);
     }
 
     #[Test]
@@ -76,9 +78,9 @@ final class UserResourceTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
 
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertCount(2, $body['data']);
-        $this->assertSame(2, $body['meta']['total']);
+        $body = JsonResponse::decode($response);
+        $this->assertCount(2, JsonResponse::arrayAt($body, 'data'));
+        $this->assertSame(2, JsonResponse::arrayAt($body, 'meta')['total']);
     }
 
     #[Test]
@@ -86,8 +88,8 @@ final class UserResourceTest extends TestCase
     {
         $response = UserResource::collection([]);
 
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertSame([], $body['data']);
-        $this->assertSame(0, $body['meta']['total']);
+        $body = JsonResponse::decode($response);
+        $this->assertSame([], JsonResponse::arrayAt($body, 'data'));
+        $this->assertSame(0, JsonResponse::arrayAt($body, 'meta')['total']);
     }
 }

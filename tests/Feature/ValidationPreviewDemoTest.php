@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Http\Message\ResponseInterface;
+use Tests\Support\JsonResponse;
 
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
@@ -72,8 +73,10 @@ final class ValidationPreviewDemoTest extends FeatureTestCase
         foreach ([true, false] as $preview) {
             $response = $this->write($cookies, $csrf, $invalid, preview: $preview);
             $this->assertStatus($response, 422);
-            self::assertSame('quantity', json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR)
-                ['errors'][0]['field']);
+            $errors = JsonResponse::arrayAt(JsonResponse::decode($response), 'errors');
+            $firstError = JsonResponse::arrayAt($errors, 0);
+            self::assertArrayHasKey('field', $firstError);
+            self::assertSame('quantity', $firstError['field']);
         }
         $response = $this->write($cookies, $csrf, $valid, preview: true);
         $this->assertStatus($response, 204);
@@ -129,7 +132,8 @@ final class ValidationPreviewDemoTest extends FeatureTestCase
     private function csrf(string $html): string
     {
         self::assertSame(1, preg_match('/name="_csrf" value="([^"]+)"/', $html, $match));
-        return html_entity_decode($match[1], ENT_QUOTES);
+        $token = $match[1] ?? self::fail('Expected a CSRF token in the form.');
+        return html_entity_decode($token, ENT_QUOTES);
     }
 
     /**

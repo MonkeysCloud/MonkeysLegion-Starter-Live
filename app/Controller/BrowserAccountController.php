@@ -26,7 +26,8 @@ final readonly class BrowserAccountController
         private RateLimiterInterface $limiter,
         private Renderer $renderer,
         private LoggerInterface $logger,
-    ) {}
+    ) {
+    }
 
     #[Route('GET', '/account/sessions', name: 'browser.sessions')]
     public function sessions(ServerRequestInterface $request): Response

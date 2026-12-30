@@ -1,24 +1,30 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tests\Performance\Benchmarks;
 
-use MonkeysLegion\Query\Hydrator\EntityHydrator;
-use MonkeysLegion\Entity\EntityManager;
+use MonkeysLegion\Entity\Attributes\Field;
+use MonkeysLegion\Query\Repository\EntityHydrator;
 
 /**
  * Benchmark entity hydration performance.
+ *
+ * @phpstan-type UserRow array{id: int, name: string, email: string, active: int}
  */
 final class QueryBench
 {
     private EntityHydrator $hydrator;
+    /** @var list<UserRow> */
     private array $rows1;
+    /** @var list<UserRow> */
     private array $rows10;
+    /** @var list<UserRow> */
     private array $rows100;
 
     public function __construct()
     {
-        $this->hydrator = new EntityHydrator(new EntityManager());
+        $this->hydrator = new EntityHydrator();
 
         $this->rows1 = $this->makeRows(1);
         $this->rows10 = $this->makeRows(10);
@@ -29,32 +35,45 @@ final class QueryBench
      * @Revs(100)
      * @Iterations(10)
      * @Warmup(2)
+     * @return list<BenchUser>
      */
-    public function benchHydrate1(): void
+    public function benchHydrate1(): array
     {
-        $this->hydrator->hydrateAll(BenchUser::class, $this->rows1);
+        return $this->hydrateRows($this->rows1);
     }
 
     /**
      * @Revs(100)
      * @Iterations(10)
      * @Warmup(2)
+     * @return list<BenchUser>
      */
-    public function benchHydrate10(): void
+    public function benchHydrate10(): array
     {
-        $this->hydrator->hydrateAll(BenchUser::class, $this->rows10);
+        return $this->hydrateRows($this->rows10);
     }
 
     /**
      * @Revs(50)
      * @Iterations(5)
      * @Warmup(1)
+     * @return list<BenchUser>
      */
-    public function benchHydrate100(): void
+    public function benchHydrate100(): array
     {
-        $this->hydrator->hydrateAll(BenchUser::class, $this->rows100);
+        return $this->hydrateRows($this->rows100);
     }
 
+    /**
+     * @param list<UserRow> $rows
+     * @return list<BenchUser>
+     */
+    private function hydrateRows(array $rows): array
+    {
+        return array_map(fn (array $row) => $this->hydrator->hydrate(BenchUser::class, $row), $rows);
+    }
+
+    /** @return list<UserRow> */
     private function makeRows(int $count): array
     {
         $rows = [];
@@ -74,8 +93,12 @@ final class QueryBench
 
 final class BenchUser
 {
+    #[Field(type: 'int')]
     public int $id;
+    #[Field(type: 'string')]
     public string $name;
+    #[Field(type: 'string')]
     public string $email;
+    #[Field(type: 'boolean')]
     public bool $active;
 }

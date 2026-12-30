@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tests\Unit\Resource;
@@ -9,6 +10,7 @@ use App\Resource\PostResource;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\JsonResponse;
 
 #[CoversClass(PostResource::class)]
 final class PostResourceTest extends TestCase
@@ -51,8 +53,7 @@ final class PostResourceTest extends TestCase
         $this->assertSame('test-post', $data['attributes']['slug']);
         $this->assertFalse($data['attributes']['is_published']);
         $this->assertNull($data['attributes']['published_at']);
-        $this->assertArrayHasKey('excerpt', $data['attributes']);
-        $this->assertArrayHasKey('relationships', $data);
+        $this->assertSame('This is a test body for the post.', $data['attributes']['excerpt']);
         $this->assertSame(5, $data['relationships']['author']['id']);
         $this->assertSame('users', $data['relationships']['author']['type']);
     }
@@ -74,7 +75,7 @@ final class PostResourceTest extends TestCase
         $response = PostResource::make($this->makePost());
 
         $this->assertSame(200, $response->getStatusCode());
-        $body = json_decode((string) $response->getBody(), true);
+        $body = JsonResponse::decode($response);
         $this->assertArrayHasKey('data', $body);
     }
 
@@ -84,8 +85,8 @@ final class PostResourceTest extends TestCase
         $posts = [$this->makePost(), $this->makePost()];
         $response = PostResource::collection($posts);
 
-        $body = json_decode((string) $response->getBody(), true);
-        $this->assertCount(2, $body['data']);
-        $this->assertSame(2, $body['meta']['total']);
+        $body = JsonResponse::decode($response);
+        $this->assertCount(2, JsonResponse::arrayAt($body, 'data'));
+        $this->assertSame(2, JsonResponse::arrayAt($body, 'meta')['total']);
     }
 }

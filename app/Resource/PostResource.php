@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Resource;
@@ -12,7 +13,15 @@ use MonkeysLegion\Http\Message\Response;
 final class PostResource
 {
     /**
-     * @return array<string, mixed>
+     * @return array{
+     *     id: int,
+     *     type: 'posts',
+     *     attributes: array{
+     *         title: string, slug: string, excerpt: string, body: string, status: string,
+     *         is_published: bool, published_at: string|null, created_at: string, updated_at: string
+     *     },
+     *     relationships: array{author: array{id: int, type: 'users', name: string}}
+     * }
      */
     public static function toArray(Post $post): array
     {

@@ -29,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Tests\Support\DatabaseQuery;
 
 final class BrowserSessionTest extends TestCase
 {
@@ -72,7 +73,9 @@ final class BrowserSessionTest extends TestCase
             $submit = $request->withMethod('POST')->withParsedBody(['email' => $user->email, 'password' => 'fixture-password']);
             $middleware = new SessionCsrfMiddleware(sessionToken: static fn (): string => $session->token());
             $endpoint = new readonly class ($controller) implements RequestHandlerInterface {
-                public function __construct(private BrowserSessionController $controller) {}
+                public function __construct(private BrowserSessionController $controller)
+                {
+                }
                 public function handle(ServerRequestInterface $request): ResponseInterface
                 {
                     return $this->controller->login($request);
@@ -92,12 +95,12 @@ final class BrowserSessionTest extends TestCase
             $user->email_verified_at = null;
             self::assertSame('/verify-email', $controller->account($request)->getHeaderLine('Location'));
             $controller->logout($request);
-            self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_browser_sessions')->fetchColumn());
+            self::assertSame(0, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_browser_sessions')->fetchColumn());
             self::assertSame('/sign-in', $controller->account($request)->getHeaderLine('Location'));
             $session->save();
         } finally {
             foreach (new \FilesystemIterator($dir) as $file) {
-                unlink($file->getPathname());
+                unlink($file instanceof \SplFileInfo ? $file->getPathname() : $file);
             }
             rmdir($dir);
         }

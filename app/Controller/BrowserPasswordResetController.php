@@ -19,7 +19,8 @@ final readonly class BrowserPasswordResetController
     public function __construct(
         private AccountActionController $actions,
         private Renderer $renderer,
-    ) {}
+    ) {
+    }
 
     #[Route('GET', '/forgot-password', name: 'browser.forgot-password')]
     public function forgotForm(ServerRequestInterface $request): Response

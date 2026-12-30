@@ -34,14 +34,18 @@ final readonly class BrowserSessionController
         private Renderer $renderer,
         private ?AccountActionController $actions = null,
         private ?Config $config = null,
-    ) {}
+    ) {
+    }
 
     #[Route('GET', '/sign-in', name: 'browser.sign-in')]
     public function form(ServerRequestInterface $request): Response
     {
         $session = $this->session($request);
-        return $session === null ? self::unavailable() : $this->view($session, 'sign-in',
-            notice: $session->pull('starter.email_verified') === true ? 'Email verified. You can now sign in.' : '');
+        return $session === null ? self::unavailable() : $this->view(
+            $session,
+            'sign-in',
+            notice: $session->pull('starter.email_verified') === true ? 'Email verified. You can now sign in.' : ''
+        );
     }
 
     #[Route('POST', '/sign-in', name: 'browser.sign-in.submit')]
@@ -63,8 +67,11 @@ final readonly class BrowserSessionController
         }
         $ip = $request->getAttribute('client_ip', $request->getServerParams()['REMOTE_ADDR'] ?? null);
         try {
-            $result = $this->auth->login(strtolower(trim($email)), $password,
-                is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null);
+            $result = $this->auth->login(
+                strtolower(trim($email)),
+                $password,
+                is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null
+            );
         } catch (AuthException) {
             return $this->view($session, 'sign-in', 'Sign-in was not accepted.', 401);
         }
@@ -121,8 +128,12 @@ final readonly class BrowserSessionController
         return $this->view($session, 'account', nonce: is_string($nonce) ? $nonce : '');
     }
 
-    #[Route('POST', '/account/validation-preview-demo', name: 'browser.validation-preview-demo',
-        middleware: [ValidationPreviewDemo::class])]
+    #[Route(
+        'POST',
+        '/account/validation-preview-demo',
+        name: 'browser.validation-preview-demo',
+        middleware: [ValidationPreviewDemo::class]
+    )]
     public function savePreviewDemo(ServerRequestInterface $request): Response
     {
         $session = $this->session($request);
@@ -178,8 +189,12 @@ final readonly class BrowserSessionController
 
         $ip = $request->getAttribute('client_ip', $request->getServerParams()['REMOTE_ADDR'] ?? null);
         try {
-            $this->auth->register($email, $password, ['name' => $name],
-                is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null);
+            $this->auth->register(
+                $email,
+                $password,
+                ['name' => $name],
+                is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null
+            );
         } catch (UserAlreadyExistsException) {
             // Do not replace the account or send mail on a duplicate signup.
             return $this->verificationRequested($session);
@@ -197,8 +212,11 @@ final readonly class BrowserSessionController
     public function verificationForm(ServerRequestInterface $request): Response
     {
         $session = $this->session($request);
-        return $session === null ? self::unavailable() : $this->view($session, 'verify-email',
-            notice: $session->pull('starter.email_notice') === true ? self::EMAIL_NOTICE : '');
+        return $session === null ? self::unavailable() : $this->view(
+            $session,
+            'verify-email',
+            notice: $session->pull('starter.email_notice') === true ? self::EMAIL_NOTICE : ''
+        );
     }
 
     #[Route('POST', '/verify-email/request', name: 'browser.verify-email.request')]

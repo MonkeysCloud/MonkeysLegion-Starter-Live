@@ -6,7 +6,9 @@ A PHP-first starter with the MonkeysLegion Live package installed. The included 
 
 ## Quick start
 
-Requires PHP 8.4+, Composer 2, and a supported database for persistence. The project requires MonkeysLegion `^2.4` and installs dependencies from Packagist.
+### Create the project
+
+Requires PHP 8.4+ and Composer 2. Start here for either local PHP or Docker.
 
 ```sh
 composer create-project monkeyscloud/monkeyslegion-starter-live my-app
@@ -17,11 +19,35 @@ Composer creates `.env` from `.env.example` if needed and generates separate ran
 
 For deployed environments, manage both secrets separately in your deployment configuration. Never commit `.env`.
 
-Set your database credentials in `.env` and prepare your application's schema using the [database guide](docs/guides/database.md). Browser sign-in requires an existing account in that database. Run `composer serve` to start the local server on port 8000.
+### Run locally without Docker
+
+Configure `.env` for your database if you want to use features that need persistence.
+
+```sh
+composer serve
+```
+
+Open [http://localhost:8000](http://localhost:8000).
+
+### Run with Docker Compose
+
+After `composer create-project` and `cd my-app` above, start Docker Desktop (or Docker Engine with Compose v2), then run:
+
+```sh
+php bin/bootstrap-env.php --docker && docker compose up -d --build
+```
+
+The bootstrap fills in missing secrets, preserves existing keys, and switches untouched host service defaults to Docker defaults. It is safe to rerun. Review customized database or cache settings in `.env` before starting the stack. Do not commit `.env`.
+
+Open [the Live demo](http://localhost:8000/live-demo). The Node service builds the MonkeysJS bundle before Vite starts; on a first build, check `docker compose logs -f node` before opening the demo. If `/assets/monkeysjs.min.js` returns 404 on an older install, run `docker compose exec node npm run build:live` and reload the page.
+
+If the app is still starting, run `docker compose logs -f app`. Use `docker compose down` to stop the stack without deleting data. See the [Docker guide](docker/README.md) for the service URLs and troubleshooting.
+
+For features that use the database, prepare your schema using the [database guide](docs/guides/database.md). The account screens require an existing user.
 
 ## Try Live under strict CSP
 
-With Node.js 22.12+ (or 20.19+ on the Node 20 line), run `npm ci && npm run build`, then open `/live-demo`. The example includes a browser counter and a server counter that sends a session CSRF token and signed state to `POST /_live`. The account screens do not depend on the Node build.
+When running without Docker, use Node.js 22.12+ (or 20.19+ on the Node 20 line) and run `npm ci && npm run build`, then open `/live-demo`. The example includes a browser counter and a server counter that sends a session CSRF token and signed state to `POST /_live`. The account screens do not depend on the Node build.
 
 The build copies the pinned MonkeysJS browser bundle to `public/assets/monkeysjs.min.js`. Deploy that file with the rest of `public/`; use `npm run build:live` if you only need the Live asset. No CDN or `unsafe-eval` is required. In production, set `APP_URL` to the public origin, serve the starter over HTTPS, and keep the default nonce-based CSP enforced. Do not cache the nonce-bearing page across requests. The public demo endpoint allows only `StarterCounter`; use your own authorized routes for app components.
 

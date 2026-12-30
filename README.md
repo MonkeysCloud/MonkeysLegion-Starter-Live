@@ -1,15 +1,16 @@
 # MonkeysLegion Live Starter
 
+[![Packagist](https://img.shields.io/packagist/v/monkeyscloud/monkeyslegion-starter-live.svg)](https://packagist.org/packages/monkeyscloud/monkeyslegion-starter-live)
+
 A PHP-first starter with the MonkeysLegion Live package installed. The included account screens use server-rendered templates and standard forms rather than Live components. They do not require a Node.js build. Built on [MonkeysLegion](https://github.com/MonkeysCloud/MonkeysLegion).
 
 ## Quick start
 
-Requires PHP 8.4+, Composer 2, and a supported database for persistence. The project requires MonkeysLegion `^2.3` and installs dependencies from Packagist.
+Requires PHP 8.4+, Composer 2, and a supported database for persistence. The project requires MonkeysLegion `^2.4` and installs dependencies from Packagist.
 
 ```sh
-git clone https://github.com/MonkeysCloud/MonkeysLegion-Starter-Live.git
-cd MonkeysLegion-Starter-Live
-composer install
+composer create-project monkeyscloud/monkeyslegion-starter-live my-app
+cd my-app
 ```
 
 Composer creates `.env` from `.env.example` if needed and generates separate random values for missing or blank `APP_KEY` and `JWT_SECRET`. Existing non-empty values are kept. If you installed with `--no-scripts` or copied an older `.env`, run `php bin/bootstrap-env.php` before starting the server.
@@ -32,6 +33,14 @@ The build copies the pinned MonkeysJS browser bundle to `public/assets/monkeysjs
 
 For email verification or password reset, see the [account-action setup guide](docs/guides/starter-account-actions.md). Test signed-out access, code delivery, and the deployment's security settings before enabling recovery in production.
 
+## Upgrade an existing app
+
+Work on a branch, back up persistent data, and keep your app source and configuration. Do not install a new project over an existing app.
+
+With MonkeysLegion CLI 2.10 or newer, run `php vendor/bin/ml upgrade:check --json` for a read-only compatibility checklist. `php vendor/bin/ml about` shows the installed framework and an offline support baseline. See the [2.x upgrade guide](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/upgrading-2x.md) and [support windows](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/support-windows.md).
+
+For optional source rewrites, install [MonkeysLegion Rector 1.x](https://packagist.org/packages/monkeyscloud/monkeyslegion-rector) as a development dependency (`composer require --dev monkeyscloud/monkeyslegion-rector:^1.0`). Use the `rector.php` example in the [2.x set documentation](https://github.com/MonkeysCloud/MonkeysLegion-Rector/tree/1.0.0#try-the-local-candidate) for app-owned PHP, then run `vendor/bin/rector process --dry-run` and review the proposed changes. Run your application tests before deploying.
+
 ## Tests and documentation
 
-Run `composer test` with PDO SQLite enabled for SQLite tests. See the [framework guides](docs/index.md) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).
+Run `composer test` with PDO SQLite enabled for SQLite tests. See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).

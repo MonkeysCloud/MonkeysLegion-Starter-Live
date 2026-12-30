@@ -41,6 +41,18 @@ With MonkeysLegion CLI 2.10 or newer, run `php vendor/bin/ml upgrade:check --jso
 
 For optional source rewrites, install [MonkeysLegion Rector 1.x](https://packagist.org/packages/monkeyscloud/monkeyslegion-rector) as a development dependency (`composer require --dev monkeyscloud/monkeyslegion-rector:^1.0`). Use the `rector.php` example in the [2.x set documentation](https://github.com/MonkeysCloud/MonkeysLegion-Rector/tree/1.0.0#try-the-local-candidate) for app-owned PHP, then run `vendor/bin/rector process --dry-run` and review the proposed changes. Run your application tests before deploying.
 
+### Move from Live 1.x to Live 2
+
+Live 2 uses a different snapshot format. Update both dependencies in the same deployment:
+
+```bash
+composer require 'monkeyscloud/monkeyslegion-live:^2.0'
+npm install --save-exact monkeysjs@2.0.1
+npm run build:live
+```
+
+Deploy the rebuilt `public/assets/monkeysjs.min.js` with the PHP package. If you use a CDN, update the script pin to MonkeysJS `2.0.1` instead. Invalidate stale assets and rendered pages, then reload open tabs to obtain new snapshots. If you roll back, roll back both dependencies together. See the [Live upgrade guide](https://github.com/MonkeysCloud/MonkeysLegion-Live/blob/2.0.0/README.md#upgrade-from-live-1x).
+
 ## Tests and documentation
 
 Run `composer test` with PDO SQLite enabled for SQLite tests. See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).

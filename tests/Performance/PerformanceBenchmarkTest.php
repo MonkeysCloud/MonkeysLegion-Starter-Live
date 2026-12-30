@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tests\Performance;
@@ -8,7 +9,6 @@ use App\Entity\Comment;
 use App\Entity\Post;
 use App\Entity\User;
 use App\Enum\OrderStatus;
-use App\Resource\PostResource;
 use App\Resource\UserResource;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -27,7 +27,7 @@ final class PerformanceBenchmarkTest extends TestCase
     {
         if (getenv('CI') !== false) {
             $this->markTestSkipped(
-                'Performance benchmarks are skipped in CI (set CI=false to run locally).',
+                'Performance benchmarks are skipped in CI (unset CI to run locally).',
             );
         }
     }
@@ -223,7 +223,7 @@ final class PerformanceBenchmarkTest extends TestCase
         $start = hrtime(true);
 
         for ($i = 0; $i < 50_000; $i++) {
-            new CreateUserRequest(
+            $request = new CreateUserRequest(
                 email: "user{$i}@test.com",
                 name: "User {$i}",
                 password: 'password123',
@@ -237,6 +237,7 @@ final class PerformanceBenchmarkTest extends TestCase
             $durationMs,
             "DTO construction took {$durationMs}ms for 50,000 instances",
         );
+        $this->assertSame('user49999@test.com', $request->email);
     }
 
     // ── Resource Serialization ─────────────────────────────────
@@ -286,7 +287,9 @@ final class PerformanceBenchmarkTest extends TestCase
 
         for ($i = 0; $i < 5; $i++) {
             $hash = password_hash("password{$i}", PASSWORD_DEFAULT);
-            password_verify("password{$i}", $hash);
+            if (!password_verify("password{$i}", $hash)) {
+                self::fail('The generated hash did not verify.');
+            }
         }
 
         $durationMs = (hrtime(true) - $start) / 1e6;

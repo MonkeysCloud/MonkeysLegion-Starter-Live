@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Repository;
@@ -54,7 +55,14 @@ class PostRepository extends EntityRepository
             'id',
         );
 
-        /** @var list<Post> */
-        return $this->findByIds($ids);
+        $postIds = [];
+        foreach ($ids as $id) {
+            if (!is_int($id) && !is_string($id)) {
+                throw new \UnexpectedValueException('Expected a post ID from the database.');
+            }
+            $postIds[] = $id;
+        }
+
+        return $this->findByIds($postIds);
     }
 }

@@ -29,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Tests\Support\DatabaseQuery;
 
 final class BrowserPasswordResetTest extends TestCase
 {
@@ -95,41 +96,41 @@ final class BrowserPasswordResetTest extends TestCase
             self::assertStringContainsString('name="_csrf" value="' . $csrf . '"', $resetHtml);
             self::assertStringContainsString('name="token" value=""', $resetHtml);
             self::assertStringContainsString('nonce="fixture-nonce" src="/assets/js/password-reset.js"', $resetHtml);
-            self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
+            self::assertSame(0, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
 
             $token = null;
             $mail = $this->createMock(TransportInterface::class);
             $mail->expects(self::once())->method('send')->willReturnCallback(static function (Message $message) use (&$token): void {
                 self::assertSame('member@example.test', $message->getTo());
                 self::assertSame(1, preg_match('~href="https://example\.test/reset-password#token=(v1\.[0-9]+\.[a-f0-9]{64}\.[a-f0-9]{64})"~', $message->getContent(), $match));
-                $token = $match[1];
+                $token = $match[1] ?? self::fail('Expected a reset token in the email link.');
             });
             foreach ($jobs as $job) {
                 $job->deliver($accounts, $mail, $config);
             }
             self::assertIsString($token);
             self::assertStringNotContainsString($token, $resetHtml);
-            self::assertSame(1, (int) $db->query('SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
+            self::assertSame(1, (int) DatabaseQuery::run($db, 'SELECT COUNT(*) FROM auth_account_actions')->fetchColumn());
             $reset = self::handler($controller->resetPassword(...));
             $password = 'New-fixture-password!';
             $body = ['token' => $token, 'password' => $password];
             self::assertSame(419, $middleware->process($post->withParsedBody($body), $reset)->getStatusCode());
             $wrongOrigin = $post->withHeader('Origin', 'https://untrusted.example.test');
             self::assertSame(419, $middleware->process($wrongOrigin->withParsedBody($body + ['_csrf' => $csrf]), $reset)->getStatusCode());
-            self::assertSame('original-hash', $db->query('SELECT password_hash FROM users')->fetchColumn());
+            self::assertSame('original-hash', DatabaseQuery::run($db, 'SELECT password_hash FROM users')->fetchColumn());
 
             $response = $middleware->process($post->withParsedBody($body + ['_csrf' => $csrf]), $reset);
             self::assertSame(303, $response->getStatusCode());
             self::assertSame('/sign-in', $response->getHeaderLine('Location'));
             self::assertNotSame($csrf, $session->token());
-            self::assertTrue(password_verify($password, (string) $db->query('SELECT password_hash FROM users')->fetchColumn()));
+            self::assertTrue(password_verify($password, (string) DatabaseQuery::run($db, 'SELECT password_hash FROM users')->fetchColumn()));
             $replay = $middleware->process($post->withParsedBody($body + ['_csrf' => $session->token()]), $reset);
             self::assertSame(422, $replay->getStatusCode());
             self::assertStringNotContainsString($token, (string) $replay->getBody());
             self::assertStringNotContainsString($password, (string) $replay->getBody());
         } finally {
             foreach (new \FilesystemIterator($dir) as $file) {
-                unlink($file->getPathname());
+                unlink($file instanceof \SplFileInfo ? $file->getPathname() : $file);
             }
             rmdir($dir);
         }
@@ -138,7 +139,9 @@ final class BrowserPasswordResetTest extends TestCase
     private static function handler(\Closure $action): RequestHandlerInterface
     {
         return new readonly class ($action) implements RequestHandlerInterface {
-            public function __construct(private \Closure $action) {}
+            public function __construct(private \Closure $action)
+            {
+            }
 
             public function handle(ServerRequestInterface $request): ResponseInterface
             {

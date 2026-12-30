@@ -1,12 +1,14 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tests\Performance\Benchmarks;
 
-use MonkeysLegion\Http\Middleware\MiddlewareDispatcher;
-use MonkeysLegion\Http\Message\Request;
 use MonkeysLegion\Http\Message\Response;
+use MonkeysLegion\Http\Message\ServerRequest;
 use MonkeysLegion\Http\Message\Stream;
+use MonkeysLegion\Http\Message\Uri;
+use MonkeysLegion\Http\MiddlewareDispatcher;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -73,7 +75,7 @@ final class MiddlewareBench
 
     private function makeRequest(): ServerRequestInterface
     {
-        return new Request('GET', 'http://localhost:8080/test', []);
+        return new ServerRequest('GET', new Uri('http://localhost:8080/test'), Stream::createFromString());
     }
 }
 

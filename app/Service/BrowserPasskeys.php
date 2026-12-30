@@ -11,20 +11,26 @@ use MonkeysLegion\Mlc\Config;
 use MonkeysLegion\Session\Contracts\SessionInterface;
 use PDO;
 
+/** @phpstan-import-type LockedUserRow from AccountTransaction */
 final readonly class BrowserPasskeys
 {
     public function __construct(
         private ConnectionInterface $connection,
         private Config $config,
         private PasswordHasher $passwords,
-    ) {}
+    ) {
+    }
 
     public function enabled(): bool
     {
         return $this->config->getBool('passkeys.enabled', false) === true;
     }
 
-    /** First release: passkeys are an alternate primary factor only for accounts without TOTP. */
+    /**
+     * First release: passkeys are an alternate primary factor only for accounts without TOTP.
+     *
+     * @phpstan-assert-if-true =User $user
+     */
     public function eligible(?User $user): bool
     {
         return $user !== null && $user->isVerified && !$user->hasTwoFactorEnabled();
@@ -77,10 +83,15 @@ final readonly class BrowserPasskeys
         });
     }
 
-    /** Recheck the factor under the same account lock used when opening the new session. */
+    /**
+     * Recheck the factor under the same account lock used when opening the new session.
+     *
+     * @return \Closure(PDO, LockedUserRow): bool
+     */
     public function loginCheck(User $user, string $credential, string $handle): \Closure
     {
         return function (PDO $db, array $row) use ($user, $credential, $handle): bool {
+            /** @var LockedUserRow $row */
             if (!self::current($row, $user)) {
                 return false;
             }
@@ -99,6 +110,7 @@ final readonly class BrowserPasskeys
             ->execute([...$this->scope(), time()]);
     }
 
+    /** @param LockedUserRow|null $row */
     private static function current(?array $row, User $user): bool
     {
         return $row !== null && $row['email_verified_at'] !== null && $row['two_factor_secret'] === null
@@ -114,6 +126,7 @@ final readonly class BrowserPasskeys
         return $db;
     }
 
+    /** @return array{?string, ?string} */
     private function scope(): array
     {
         return [$this->config->getString('passkeys.tenant_id'), $this->config->getString('passkeys.rp_id')];

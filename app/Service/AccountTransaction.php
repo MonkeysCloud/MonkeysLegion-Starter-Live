@@ -6,7 +6,11 @@ namespace App\Service;
 
 use PDO;
 
-/** Serialize account-owned inserts and deletion on the users row. */
+/**
+ * Serialize account-owned inserts and deletion on the users row.
+ *
+ * @phpstan-type LockedUserRow array{id: int|string, email: string|null, token_version: int|string|null, email_verified_at: string|null, password_hash: string|null, two_factor_secret: string|null}
+ */
 final class AccountTransaction
 {
     /**
@@ -27,14 +31,19 @@ final class AccountTransaction
             }
             return $result;
         } catch (\Throwable $error) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+            self::rollBackIfActive($db);
             throw $error;
         }
     }
 
-    /** @return array<string, mixed>|null */
+    public static function rollBackIfActive(PDO $db): void
+    {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+    }
+
+    /** @return LockedUserRow|null */
     public static function lockUser(PDO $db, int $id): ?array
     {
         // SQLite serializes writers; if a concurrent write invalidates this read
@@ -43,6 +52,7 @@ final class AccountTransaction
         $stmt = $db->prepare('SELECT id, email, token_version, email_verified_at, password_hash, two_factor_secret'
             . ' FROM users WHERE id = ?' . $lock);
         $stmt->execute([$id]);
+        /** @var LockedUserRow|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();
         return $row === false ? null : $row;

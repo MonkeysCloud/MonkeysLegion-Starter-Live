@@ -1,10 +1,11 @@
 <?php
+
 declare(strict_types=1);
 
 /**
  * MonKeysLegion Framework — Pest PHP Bootstrap
  *
- * Load this file in your phpunit.xml as a bootstrap to enable Pest support.
+ * Pest loads this file automatically when installed. PHPUnit does not need it.
  *
  * Usage in tests/Pest.php:
  *   <?php
@@ -35,29 +36,50 @@ declare(strict_types=1);
  *   });
  */
 
-// This file is a documentation bootstrap. It only loads if Pest is installed.
-if (!class_exists(\Pest\Pest::class)) {
+use MonkeysLegion\Testing\Fakes\EventFake;
+use MonkeysLegion\Testing\Fakes\MailFake;
+use MonkeysLegion\Testing\Fakes\QueueFake;
+
+// Register global helpers only when Pest's test API is available.
+if (!function_exists('test')) {
     return;
 }
 
-// Register global helper functions for Pest tests
+/** @internal Invoke a FakesServices method through Pest's active-test proxy. */
+function starterLivePestFake(string $method): mixed
+{
+    if (!function_exists('test')) {
+        throw new LogicException('This helper requires Pest.');
+    }
+
+    $call = [test(), $method];
+    if (!is_callable($call)) {
+        throw new LogicException('Run this helper from an active Pest test using FakesServices.');
+    }
+
+    return $call();
+}
+
 if (!function_exists('fakeQueue')) {
-    function fakeQueue(): \MonkeysLegion\Testing\Fakes\QueueFake
+    function fakeQueue(): QueueFake
     {
-        return test()->fakeQueue();
+        $fake = starterLivePestFake(__FUNCTION__);
+        return $fake instanceof QueueFake ? $fake : throw new LogicException('Expected a QueueFake.');
     }
 }
 
 if (!function_exists('fakeMail')) {
-    function fakeMail(): \MonkeysLegion\Testing\Fakes\MailFake
+    function fakeMail(): MailFake
     {
-        return test()->fakeMail();
+        $fake = starterLivePestFake(__FUNCTION__);
+        return $fake instanceof MailFake ? $fake : throw new LogicException('Expected a MailFake.');
     }
 }
 
 if (!function_exists('fakeEvents')) {
-    function fakeEvents(): \MonkeysLegion\Testing\Fakes\EventFake
+    function fakeEvents(): EventFake
     {
-        return test()->fakeEvents();
+        $fake = starterLivePestFake(__FUNCTION__);
+        return $fake instanceof EventFake ? $fake : throw new LogicException('Expected an EventFake.');
     }
 }

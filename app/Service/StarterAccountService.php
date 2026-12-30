@@ -20,7 +20,8 @@ final readonly class StarterAccountService
         private ConnectionInterface $connection,
         private PasswordHasher $hasher,
         private Config $config,
-    ) {}
+    ) {
+    }
 
     /** Returns a credential for private delivery, or null if the account no longer exists. */
     public function issue(AccountAction $action, int $userId): ?string
@@ -52,6 +53,7 @@ final readonly class StarterAccountService
         $db = $this->connection->pdo();
         $stmt = $db->prepare('SELECT id FROM users WHERE email = ?');
         $stmt->execute([$email]);
+        /** @var int|string|false $id */
         $id = $stmt->fetchColumn();
         $stmt->closeCursor();
         if ($id === false) {
@@ -158,6 +160,7 @@ final readonly class StarterAccountService
     {
         $stmt = $db->prepare('SELECT email, token_version, email_verified_at FROM users WHERE id = ?');
         $stmt->execute([$id]);
+        /** @var array{email: string|null, token_version: int|string|null, email_verified_at: string|null}|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row === false) {
             return null;
@@ -165,7 +168,7 @@ final readonly class StarterAccountService
         return [
             'email' => (string) $row['email'],
             'token_version' => (int) $row['token_version'],
-            'email_verified_at' => $row['email_verified_at'] === null ? null : (string) $row['email_verified_at'],
+            'email_verified_at' => $row['email_verified_at'],
         ];
     }
 }

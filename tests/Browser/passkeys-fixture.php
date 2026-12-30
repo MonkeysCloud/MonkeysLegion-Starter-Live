@@ -13,8 +13,11 @@ use MonkeysLegion\WebAuthn\Storage\PdoCredentialRepository;
 $root = getenv('ML_PASSKEY_FIXTURE');
 $origin = getenv('ML_PASSKEY_FIXTURE_ORIGIN');
 $key = getenv('ML_PASSKEY_FIXTURE_KEY');
-if (PHP_SAPI !== 'cli-server' || !$root || realpath($root) !== realpath($_SERVER['DOCUMENT_ROOT'] ?? '')
-    || !preg_match('/^http:\/\/localhost:\d+$/D', $origin ?: '') || !preg_match('/^[a-f0-9]{64}$/D', $key ?: '')
+$documentRoot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+if (PHP_SAPI !== 'cli-server' || !$root || !is_string($documentRoot) || $documentRoot === ''
+    || ($resolvedRoot = realpath($root)) === false || $resolvedRoot !== realpath($documentRoot)
+    || $origin === false || !preg_match('/^http:\/\/localhost:\d+$/D', $origin)
+    || $key === false || !preg_match('/^[a-f0-9]{64}$/D', $key)
     || ($_SERVER['REMOTE_ADDR'] ?? '') !== '127.0.0.1'
 ) {
     http_response_code(404);
@@ -26,8 +29,9 @@ if ($action === '/' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     echo '<!doctype html><title>Local passkey integration fixture</title>';
     return;
 }
+$requestKey = $_SERVER['HTTP_X_FIXTURE_KEY'] ?? null;
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin
-    || !hash_equals($key, $_SERVER['HTTP_X_FIXTURE_KEY'] ?? '')
+    || !is_string($requestKey) || !hash_equals($key, $requestKey)
 ) {
     http_response_code(403);
     return;
@@ -38,13 +42,30 @@ header('Cache-Control: no-store');
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 try {
-    $body = json_decode(file_get_contents('php://input', length: 65536), true, 16, JSON_THROW_ON_ERROR);
-    if (!is_array($body)) {
+    $input = file_get_contents('php://input', length: 65536);
+    if ($input === false) {
+        throw new RuntimeException('Could not read fixture body.');
+    }
+    $decoded = json_decode($input, true, 16, JSON_THROW_ON_ERROR);
+    if (!is_array($decoded)) {
         throw new InvalidArgumentException('Fixture body must be an object.');
     }
-    session_start(['use_strict_mode' => true, 'cookie_httponly' => true, 'cookie_samesite' => 'Strict']);
-    $context = hash('sha256', session_id());
+    $body = [];
+    foreach ($decoded as $field => $value) {
+        if (!is_string($field) || !is_string($value)) {
+            throw new InvalidArgumentException('Fixture body must contain only named string fields.');
+        }
+        $body[$field] = $value;
+    }
+    if (!session_start(['use_strict_mode' => true, 'cookie_httponly' => true, 'cookie_samesite' => 'Strict'])) {
+        throw new RuntimeException('Could not start fixture session.');
+    }
+    $sessionId = session_id();
     session_write_close();
+    if ($sessionId === false || $sessionId === '') {
+        throw new RuntimeException('Fixture session has no ID.');
+    }
+    $context = hash('sha256', $sessionId);
     $file = $root . '/fixture.sqlite';
     $initialize = !is_file($file);
     $pdo = new PDO('sqlite:' . $file, options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -53,8 +74,12 @@ try {
     $rp = 'localhost';
     $handle = hash('sha256', $key);
     if ($initialize) {
+        $schema = file_get_contents(dirname(__DIR__, 2) . '/database/optional/passkey-ownership/sqlite.sql');
+        if ($schema === false) {
+            throw new RuntimeException('Could not read the fixture schema.');
+        }
         $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users VALUES (1)');
-        $pdo->exec(file_get_contents(dirname(__DIR__, 2) . '/database/optional/passkey-ownership/sqlite.sql'));
+        $pdo->exec($schema);
         $pdo->prepare('INSERT INTO live_passkey_owners VALUES (1, ?, ?, ?, ?)')
             ->execute([$tenant, $rp, $handle, base64_encode($handle)]);
     }
@@ -68,7 +93,7 @@ try {
     $uv = UserVerification::Required;
     $encode = static fn (string $id): string => rtrim(strtr(base64_encode($id), '+/', '-_'), '=');
     $remove = static function () use ($body, $verifier, $handle): array {
-        $id = base64_decode(strtr((string) ($body['id'] ?? ''), '-_', '+/'), true);
+        $id = base64_decode(strtr($body['id'] ?? '', '-_', '+/'), true);
         if ($id === false || $id === '') {
             throw new InvalidArgumentException('Invalid fixture credential ID.');
         }
@@ -77,7 +102,8 @@ try {
     };
     $result = match ($action) {
         '/register-options' => $verifier->generateRegistrationOptions(
-            new UserEntity($handle, 'fixture@example.test', 'Local fixture'), userVerification: $uv,
+            new UserEntity($handle, 'fixture@example.test', 'Local fixture'),
+            userVerification: $uv,
         )->toArray(),
         '/register' => ['id' => $encode($verifier->verifyRegistration($handle, $body, $uv)->credentialId)],
         '/verify-options' => $verifier->generateAuthenticationOptions($handle, $uv)->toArray(),

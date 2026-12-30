@@ -102,9 +102,7 @@ final readonly class TotpEnrollment
             }
             return $codes;
         } catch (\Throwable $error) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+            AccountTransaction::rollBackIfActive($db);
             throw $error;
         }
     }
@@ -130,6 +128,7 @@ final readonly class TotpEnrollment
         }
         $lookup = $db->prepare('SELECT password_hash, two_factor_secret FROM users WHERE id = ? AND token_version = ?');
         $lookup->execute([$id, $version]);
+        /** @var array{password_hash: string|null, two_factor_secret: string|null}|false $account */
         $account = $lookup->fetch(PDO::FETCH_ASSOC);
         $lookup->closeCursor();
         if (
@@ -163,9 +162,7 @@ final readonly class TotpEnrollment
             }
             return $codes;
         } catch (\Throwable $error) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+            AccountTransaction::rollBackIfActive($db);
             throw $error;
         }
     }

@@ -20,6 +20,38 @@ jobs:
       - name: Smoke test the first HTTP request
         run: bash tests/smoke-runtime.sh
       - run: composer test
+  php-quality:
+    name: PHP quality (${{ matrix.php }}, ${{ matrix.dependencies }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+        dependencies: [lowest, highest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite
+          coverage: none
+      - run: composer validate --strict --no-check-lock
+      - name: Resolve dependencies
+        env:
+          DEPENDENCY_SET: ${{ matrix.dependencies }}
+        run: |
+          if [[ "$DEPENDENCY_SET" == lowest ]]; then
+            set -- --prefer-lowest --prefer-stable
+          else
+            set --
+          fi
+          composer update --no-interaction --prefer-dist --no-audit "$@"
+      - name: Audit resolved dependencies
+        if: ${{ !cancelled() && hashFiles('composer.lock') != '' }}
+        run: composer audit --locked
+      - name: PHP syntax
+        run: git ls-files -z -- '*.php' | xargs -0 -r -n 1 php -l
+      - run: composer check
   live-browser:
     runs-on: ubuntu-24.04
     services:

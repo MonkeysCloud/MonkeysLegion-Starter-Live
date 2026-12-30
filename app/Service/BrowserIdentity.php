@@ -10,10 +10,16 @@ use MonkeysLegion\Auth\Guard\SessionGuard;
 use MonkeysLegion\Session\Contracts\SessionInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-/** Use this check on every protected starter browser route, not the bare session guard. */
+/**
+ * Use this check on every protected starter browser route, not the bare session guard.
+ *
+ * @phpstan-import-type LockedUserRow from AccountTransaction
+ */
 final readonly class BrowserIdentity
 {
-    public function __construct(private AuthManager $guards, private BrowserSessions $sessions) {}
+    public function __construct(private AuthManager $guards, private BrowserSessions $sessions)
+    {
+    }
 
     public function authenticate(ServerRequestInterface $request, SessionInterface $session): ?User
     {
@@ -31,7 +37,7 @@ final readonly class BrowserIdentity
         return $user;
     }
 
-    /** @param (\Closure(\PDO, array): bool)|null $check */
+    /** @param (\Closure(\PDO, LockedUserRow): bool)|null $check */
     public function login(ServerRequestInterface $request, SessionInterface $session, User $user, ?\Closure $check = null): bool
     {
         $this->sessions->close($session);

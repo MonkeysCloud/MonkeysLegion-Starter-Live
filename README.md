@@ -81,4 +81,8 @@ Deploy the rebuilt `public/assets/monkeysjs.min.js` with the PHP package. If you
 
 ## Tests and documentation
 
-Run `composer test` with PDO SQLite enabled for SQLite tests. See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).
+Run `composer check` with PDO SQLite enabled for PSR-12 style checks, PHPStan level 9, and the PHPUnit suite. Run `composer cs-fix` to apply style fixes. CI checks the lowest and highest compatible Composer dependencies on PHP 8.4 and 8.5 and audits each resolved set.
+
+The runtime and browser checks run on disposable local or CI installations. This starter has not been tested in production. Hosted HTTPS verification, production mail delivery, and end-to-end testing in a production environment are deferred; validate them on your deployment before relying on account recovery.
+
+See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).

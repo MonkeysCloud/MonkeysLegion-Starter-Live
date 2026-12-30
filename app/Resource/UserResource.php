@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Resource;
@@ -14,7 +15,11 @@ final class UserResource
     /**
      * Transform a single user to JSON:API format.
      *
-     * @return array<string, mixed>
+     * @return array{
+     *     id: int,
+     *     type: 'users',
+     *     attributes: array{email: string, name: string, is_verified: bool, created_at: string, updated_at: string}
+     * }
      */
     public static function toArray(User $user): array
     {

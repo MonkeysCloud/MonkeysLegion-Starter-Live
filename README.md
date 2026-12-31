@@ -59,9 +59,38 @@ The build copies the pinned MonkeysJS browser bundle to `public/assets/monkeysjs
 
 For email verification or password reset, see the [account-action setup guide](docs/guides/starter-account-actions.md). Test signed-out access, code delivery, and the deployment's security settings before enabling recovery in production.
 
+## JSON sign-in from Next.js or another API client
+
+For a separate frontend, call Live from a Next.js Route Handler or other server-only code over HTTPS. Do not forward the browser's cookies to Live or send access or refresh tokens back to client-side JavaScript. Keep them in the Next.js server-side session and protect its browser-facing mutations with CSRF checks. This server-to-server flow does not require enabling CORS.
+
+```ts
+// Server-only; LIVE_API_URL is the Live server origin, not a NEXT_PUBLIC variable.
+const response = await fetch(`${process.env.LIVE_API_URL}/api/v2/auth/login`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  body: JSON.stringify({ email, password }),
+  cache: 'no-store',
+});
+const result = await response.json();
+// Handle 202 as a two-factor challenge, not a successful sign-in.
+// On 200, store result.data.tokens in your server-side session.
+```
+
+| Endpoint | Request and result |
+| --- | --- |
+| `POST /api/v2/auth/login` | JSON `email` and `password`. Returns `200` with `data.user_id` and `data.tokens`, or `202` with `data.requires_2fa` and `data.challenge_token` (no tokens). |
+| `POST /api/v2/auth/two-factor` | JSON `challenge_token` and `code` (TOTP or recovery code). A successful challenge returns the same `200` shape as login. |
+| `GET /api/v2/auth/me` | `Authorization: Bearer <access_token>` returns `data.user_id`. A refresh or challenge token is not an access token. |
+| `POST /api/v2/auth/refresh` | JSON `refresh_token`. Returns a replacement pair in `data.tokens`. Serialize refreshes for each session and replace both tokens together. |
+| `POST /api/v2/auth/logout` | `Authorization: Bearer <access_token>`. Returns `204` and revokes **all** sessions for that account, including other clients. |
+
+`data.tokens` contains `access_token`, `refresh_token`, `token_type` (`Bearer`), `expires_in` (seconds), `expires_at`, and `refresh_expires_at` (Unix timestamps). Credentials or tokens that are not accepted return `401`, invalid fields return `422`, non-JSON login/two-factor/refresh returns `415`, and throttled attempts may return `429`. These API routes neither read nor establish a browser session. `/sign-in`, `/sign-out`, and other browser mutations still use normal session CSRF protection. Token issuance does not imply email verification; enforce that separately on routes that require it.
+
+Set a unique `JWT_SECRET` and configure shared Redis auth state (`ext-redis`, `REDIS_HOST`, and `REDIS_PORT`) for deployments. The `local` and `testing` environments use process-local state, which is not suitable for checking replay and refresh rotation across HTTP requests. To test the full flow, use the production-mode HTTP smoke test with a disposable Redis instance.
+
 ## Upgrade an existing app
 
-Work on a branch, back up persistent data, and keep your app source and configuration. Do not install a new project over an existing app.
+Work on a branch, back up persistent data, and keep your app source and configuration. Do not install a new project over an existing app. When adopting JSON sign-in, merge the exact session and CSRF exceptions from `config/session.mlc` and `config/security.mlc`, then rebuild any deployment config and route caches. The starter excludes `monkeyslegion-notifications` 1.1.4 because that version tries to resolve the HTTP renderer during CLI boot.
 
 With MonkeysLegion CLI 2.10 or newer, run `php vendor/bin/ml upgrade:check --json` for a read-only compatibility checklist. `php vendor/bin/ml about` shows the installed framework and an offline support baseline. See the [2.x upgrade guide](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/upgrading-2x.md) and [support windows](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/support-windows.md).
 
@@ -83,6 +112,6 @@ Deploy the rebuilt `public/assets/monkeysjs.min.js` with the PHP package. If you
 
 Run `composer check` with PDO SQLite enabled for PSR-12 style checks, PHPStan level 9, and the PHPUnit suite. Run `composer cs-fix` to apply style fixes. CI checks the lowest and highest compatible Composer dependencies on PHP 8.4 and 8.5 and audits each resolved set.
 
-The runtime and browser checks run on disposable local or CI installations. This starter has not been tested in production. Hosted HTTPS verification, production mail delivery, and end-to-end testing in a production environment are deferred; validate them on your deployment before relying on account recovery.
+The automated runtime, JSON auth, and browser checks run on disposable local or CI installations. An earlier Live build passed hosted HTTPS and browser email verification through private SMTP capture in production mode on Azure Container Apps. That was not a live rollout, did not cover this JSON auth flow, and did not test delivery to a real inbox. Validate these flows on your own deployment before relying on them.
 
 See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).

@@ -14,6 +14,11 @@ session {
     lifetime = ${SESSION_LIFETIME:7200}
     encrypt  = ${SESSION_ENCRYPT:false}
 
+    # These exact routes use explicit JSON or bearer credentials, never a session cookie.
+    except = [
+        "#^/api/v2/auth/(?:login|two-factor|refresh|logout|me)$#D"
+    ]
+
     # ─── Driver-specific settings ────────────────────────────────────────────
     file {
         path = "var/sessions"

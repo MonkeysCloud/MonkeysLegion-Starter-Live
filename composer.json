@@ -42,6 +42,9 @@
         "monkeyscloud/monkeyslegion-webauthn": "^1.0",
         "monolog/monolog": "^3.10"
     },
+    "conflict": {
+        "monkeyscloud/monkeyslegion-notifications": "1.1.4"
+    },
     "require-dev": {
         "monkeyscloud/monkeyslegion-testing": "^1.3",
         "php-cs-fixer/shim": "^3.95",

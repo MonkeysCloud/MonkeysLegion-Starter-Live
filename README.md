@@ -90,7 +90,7 @@ Set a unique `JWT_SECRET` and configure shared Redis auth state (`ext-redis`, `R
 
 ## Upgrade an existing app
 
-Work on a branch, back up persistent data, and keep your app source and configuration. Do not install a new project over an existing app.
+Work on a branch, back up persistent data, and keep your app source and configuration. Do not install a new project over an existing app. When adopting JSON sign-in, merge the exact session and CSRF exceptions from `config/session.mlc` and `config/security.mlc`, then rebuild any deployment config and route caches. The starter excludes `monkeyslegion-notifications` 1.1.4 because that version tries to resolve the HTTP renderer during CLI boot.
 
 With MonkeysLegion CLI 2.10 or newer, run `php vendor/bin/ml upgrade:check --json` for a read-only compatibility checklist. `php vendor/bin/ml about` shows the installed framework and an offline support baseline. See the [2.x upgrade guide](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/upgrading-2x.md) and [support windows](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/support-windows.md).
 

@@ -75,7 +75,14 @@ jobs:
       - name: Exercise JSON token sign-in with shared Redis state
         env:
           REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
-        run: bash tests/smoke-json-sign-in.sh
+        run: |
+          # Production boot can write caches containing fixture configuration.
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          git archive HEAD | tar -x -C "$fixture"
+          cp -a vendor .env "$fixture/"
+          cd "$fixture"
+          bash tests/smoke-json-sign-in.sh
       - run: npm ci && npm run build
       - run: node --test tests/Frontend/validation-preview.test.mjs
       - run: npm install --prefix "$RUNNER_TEMP/live-browser" playwright@1.66.0 --no-audit --no-fund

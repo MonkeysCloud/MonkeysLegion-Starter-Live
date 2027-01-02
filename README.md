@@ -8,7 +8,7 @@ A PHP-first starter with the MonkeysLegion Live package installed. The included 
 
 ### Create the project
 
-Requires PHP 8.4+ and Composer 2. Start here for either local PHP or Docker.
+Requires PHP 8.4+, Composer 2, and the required PHP extensions (including DOM and SimpleXML). This starter declares Framework `^2.5` in [`composer.json`](composer.json). For an existing project, use the upgrade steps below instead of `create-project`.
 
 ```sh
 composer create-project monkeyscloud/monkeyslegion-starter-live my-app
@@ -39,7 +39,7 @@ php bin/bootstrap-env.php --docker && docker compose up -d --build
 
 The bootstrap fills in missing secrets, preserves existing keys, and switches untouched host service defaults to Docker defaults. It is safe to rerun. Review customized database or cache settings in `.env` before starting the stack. Do not commit `.env`.
 
-Open [the Live demo](http://localhost:8000/live-demo). The Node service builds the MonkeysJS bundle before Vite starts; on a first build, check `docker compose logs -f node` before opening the demo. If `/assets/monkeysjs.min.js` returns 404 on an older install, run `docker compose exec node npm run build:live` and reload the page.
+Open [the Live demo](http://localhost:8000/live-demo). The Node service builds the MonkeysJS bundle before Vite starts; on a first build, check `docker compose logs -f node` before opening the demo. If `/assets/monkeysjs.min.js` returns 404, run `docker compose exec node npm run build:live` and reload the page.
 
 If the app is still starting, run `docker compose logs -f app`. Use `docker compose down` to stop the stack without deleting data. See the [Docker guide](docker/README.md) for the service URLs and troubleshooting.
 
@@ -50,6 +50,10 @@ For features that use the database, prepare your schema using the [database guid
 When running without Docker, use Node.js 22.12+ (or 20.19+ on the Node 20 line) and run `npm ci && npm run build`, then open `/live-demo`. The example includes a browser counter and a server counter that sends a session CSRF token and signed state to `POST /_live`. The account screens do not depend on the Node build.
 
 The build copies the pinned MonkeysJS browser bundle to `public/assets/monkeysjs.min.js`. Deploy that file with the rest of `public/`; use `npm run build:live` if you only need the Live asset. No CDN or `unsafe-eval` is required. In production, set `APP_URL` to the public origin, serve the starter over HTTPS, and keep the default nonce-based CSP enforced. Do not cache the nonce-bearing page across requests. The public demo endpoint allows only `StarterCounter`; use your own authorized routes for app components.
+
+## Where to start in the code
+
+Start with [`resources/views/`](resources/views/) for account pages and [`app/Controller/LiveDemoController.php`](app/Controller/LiveDemoController.php) for the Live example. Read the [agent instructions](AGENTS.md) before adapting the demo to an authenticated route.
 
 ## What’s included
 
@@ -92,7 +96,7 @@ Set a unique `JWT_SECRET` and configure shared Redis auth state (`ext-redis`, `R
 
 Work on a branch, back up persistent data, and keep your app source and configuration. Do not install a new project over an existing app. When adopting JSON sign-in, merge the exact session and CSRF exceptions from `config/session.mlc` and `config/security.mlc`, then rebuild any deployment config and route caches.
 
-With MonkeysLegion CLI 2.10 or newer, run `php vendor/bin/ml upgrade:check --json` for a read-only compatibility checklist. `php vendor/bin/ml about` shows the installed framework and an offline support baseline. See the [2.x upgrade guide](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/upgrading-2x.md) and [support windows](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/2.5.4/guides/support-windows.md).
+With MonkeysLegion CLI 2.10 or newer, run `php vendor/bin/ml upgrade:check --json` for a read-only compatibility checklist. `php vendor/bin/ml about` shows the installed framework and an offline support baseline. Use the [versioned documentation index](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) to find the 2.x upgrade guide and support windows. The starter and its framework dependency have independent versions.
 
 For optional source rewrites, install [MonkeysLegion Rector 1.x](https://packagist.org/packages/monkeyscloud/monkeyslegion-rector) as a development dependency (`composer require --dev monkeyscloud/monkeyslegion-rector:^1.0`). Use the `rector.php` example in the [2.x set documentation](https://github.com/MonkeysCloud/MonkeysLegion-Rector/tree/1.0.0#try-the-local-candidate) for app-owned PHP, then run `vendor/bin/rector process --dry-run` and review the proposed changes. Run your application tests before deploying.
 
@@ -110,16 +114,16 @@ Deploy the rebuilt `public/assets/monkeysjs.min.js` with the PHP package. If you
 
 ## Tests and documentation
 
-Run `composer check` with PDO SQLite enabled for PSR-12 style checks, PHPStan level 9, and the PHPUnit suite. Run `composer cs-fix` to apply style fixes. CI checks the lowest and highest compatible Composer dependencies on PHP 8.4 and 8.5 and audits each resolved set.
+Run `bash tests/smoke-runtime.sh` from a configured install to verify CLI startup and the first HTTP request. Run `composer check` with PDO SQLite enabled for PSR-12 style checks, PHPStan level 9, and the PHPUnit suite. Run `composer cs-fix` to apply style fixes. CI checks the lowest and highest compatible Composer dependencies on PHP 8.4 and 8.5 and audits each resolved set.
 
-The automated runtime, JSON auth, and browser checks run on disposable local or CI installations. An earlier Live build passed hosted HTTPS and browser email verification through private SMTP capture in production mode on Azure Container Apps. That was not a live rollout, did not cover this JSON auth flow, and did not test delivery to a real inbox. Validate these flows on your own deployment before relying on them.
+The automated runtime, JSON auth, and browser checks run on disposable installations. Before deploying, verify HTTPS, session and Redis configuration, Live asset delivery, and account email delivery on your own environment.
 
-See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).
+See the [agent instructions](AGENTS.md), [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).
 
-## Optional SQS, CSV, SMS, and push
+## CSV, SQS, SMS, and push
 
 - **SQS:** Install `aws/aws-sdk-php`, set `QUEUE_DEFAULT=sqs`, and configure `queue.stores.sqs` in `config/queue.mlc`. Prefer IAM role credentials. Create one standard SQS queue per application queue and one for failed jobs (by default `ml_queue-default` and `ml_queue-failed`). Set `QUEUE_VISIBILITY_TIMEOUT` higher than the worker timeout. See the [Queue guide](https://github.com/MonkeysCloud/MonkeysLegion-Queue#amazon-sqs).
 - **CSV:** Inject `MonkeysLegion\Serializer\Serializer` and call `toCsv()` or `fromCsv()`. Configure the delimiter, BOM, and formula escaping in `config/serializer.mlc`. Formula escaping is enabled in this template; any apostrophe it adds remains when the CSV is read back.
 - **SMS and push:** Add `"sms"` or `"push"` to `notifications.channels` in `config/notifications.mlc`. Leave credential fields `null` to read your provider’s credentials from the environment. Enable `ext-curl` (with HTTP/2 for APNs) and `ext-openssl` for push, and define `routeNotificationForSms()` or `routeNotificationForPush()` on the recipient. See the [Notifications guide](https://github.com/MonkeysCloud/MonkeysLegion-Notifications).
 
-The default queue and notification channels are unchanged. Never commit provider credentials.
+The queue defaults to the null store and notifications default to mail. Framework 2.5.1 also preserves raw values in explicit notification credential environment references. Never commit provider credentials.

@@ -114,7 +114,7 @@ Run `composer check` with PDO SQLite enabled for PSR-12 style checks, PHPStan le
 
 The automated runtime, JSON auth, and browser checks run on disposable local or CI installations. An earlier Live build passed hosted HTTPS and browser email verification through private SMTP capture in production mode on Azure Container Apps. That was not a live rollout, did not cover this JSON auth flow, and did not test delivery to a real inbox. Validate these flows on your own deployment before relying on them.
 
-See the [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).
+See the [agent instructions](AGENTS.md), [local guides](docs/index.md), [versioned docs and `llms.txt`](https://monkeyscloud.github.io/MonkeysLegion-Skeleton/llms.txt) and [security reporting policy](SECURITY.md). This project is [MIT licensed](LICENSE).
 
 ## Optional SQS, CSV, SMS, and push
 
